@@ -895,6 +895,7 @@
         let escenarioBombas = 'normal';
         function bombaEnMarcha(el) {
             if (el.type !== 'bomba') return true;
+            if (el.parada) return false;   // v8.68 · parada en un caso de operación
             if (el.reservaDe) return escenarioBombas === 'reserva' && elementosRed.some(e => e.id === el.reservaDe);
             if (escenarioBombas === 'reserva' && elementosRed.some(e => e.type === 'bomba' && e.reservaDe === el.id)) return false;
             return true;
@@ -3929,6 +3930,7 @@
                 }
                 if (esTerminal(el)) return; // depósitos y consumos son condiciones de contorno, no aristas
                 if (el.type === 'bomba' && !bombaEnMarcha(el)) return; // bomba parada (reserva o sustituida)
+                if (el.type === 'valvula' && el.cerrada) return;   // v8.68 · válvula cerrada (casos de operación)
                 if (puertos.length < 2) return;
                 const pp = id => puertos.find(p => p.portId === id);
                 if (dosCircuitos(el)) {
@@ -8831,7 +8833,7 @@
             setTimeout(() => { window.addEventListener('keydown', quitar, true); window.addEventListener('mousedown', quitar, true); }, 0);
         }, true);
 
-        { const _rv2 = renderizarVectorial; renderizarVectorial = function () { _rv2.apply(this, arguments); pintarFantasmasComparacion(); aplicarResaltado(); pintarBandaComparacion(); }; }
+        { const _rv2 = renderizarVectorial; renderizarVectorial = function () { _rv2.apply(this, arguments); pintarFantasmasComparacion(); aplicarResaltado(); pintarBandaComparacion(); try { pintarNubesRevision(); } catch (e) { console.warn('nubes', e); } }; }
 
         const DICCIONARIO = { en: {}, pt: {}, ko: {} }; // se rellena al cargar i18n/<idioma>.js
         // ==================================================================================
@@ -11125,7 +11127,7 @@
         // DICCIONARIOS BAJO DEMANDA (i18n/<idioma>.js): solo se descarga el idioma de la interfaz y,
         // si es otro, el del informe y el cajetín
         // ==================================================================================
-        const VERSION_WEB = '8.67';
+        const VERSION_WEB = '8.69';
         const IDIOMAS_CARGADOS = new Set(['es']), CARGAS_IDIOMA = {};
         function integrarIdioma(l) {
             const x = window.PIPING_I18N && window.PIPING_I18N[l]; if (!x || IDIOMAS_CARGADOS.has(l)) return !!x;
@@ -12776,6 +12778,7 @@
                 { icono: 'fa-code-compare', texto: 'Registrar revisión...', accion: () => registrarRevision() },
                 { icono: 'fa-list-check', texto: 'Comprobar antes de emitir...', accion: () => comprobarAntesDeEmitir() },
                 { icono: 'fa-code-compare', texto: 'Comparar con revisión...', accion: () => abrirComparacion() },
+                { icono: 'fa-code-compare', texto: 'Comparar revisiones (cambios y resultados, nubes)...', accion: () => abrirCompararRevisiones() },
                 { icono: 'fa-building', texto: 'Plantilla de cliente', sub: () => submenuPlantillasCliente() },
                 { icono: 'fa-clock-rotate-left', texto: 'Recuperar copia de seguridad...', accion: () => recuperarCopia() },
                 { icono: 'fa-cloud', texto: 'Nube (equipo)', sub: () => submenuNube() },
@@ -12818,6 +12821,10 @@
                 { icono: opciones.verPuntosFinales2D === false ? 'fa-square' : 'fa-check', texto: 'Mostrar Q y p en los puntos finales del plano', accion: () => { opciones.verPuntosFinales2D = opciones.verPuntosFinales2D === false; marcarCambios(true); renderizarVectorial(); } },
                 { icono: 'fa-eye', texto: 'Volver a mostrar las etiquetas de puntos finales eliminadas', accion: () => pfMostrarTodas() },
                 { icono: 'fa-up-right-and-down-left-from-center', texto: 'Redimensionar (componentes que cumplen y que no)...', atajo: 'F3', accion: () => abrirRedimensionar() },
+                { icono: 'fa-sliders', texto: 'Casos de operación (comparar y caso que manda)...', accion: () => abrirCasos() },
+                { icono: 'fa-wave-square', texto: 'Golpe de ariete (transitorio, MOC)...', accion: () => abrirAriete() },
+                { icono: 'fa-wind', texto: 'Gas, vapor y aire comprimido (flujo compresible)...', accion: () => abrirGas() },
+                { icono: 'fa-fan', texto: 'Bombas: combinaciones, curva del sistema y energía...', accion: () => abrirBombasComb() },
                 { icono: 'fa-scale-balanced', texto: 'Escenarios A / B', sub: () => [
                     { icono: 'fa-a', texto: 'Guardar el cálculo como escenario A' + (proyecto.escenarios && proyecto.escenarios.A ? ' (' + proyecto.escenarios.A.nombre + ')' : ''), accion: () => guardarEscenario('A') },
                     { icono: 'fa-b', texto: 'Guardar el cálculo como escenario B' + (proyecto.escenarios && proyecto.escenarios.B ? ' (' + proyecto.escenarios.B.nombre + ')' : ''), accion: () => guardarEscenario('B') },
@@ -12935,7 +12942,8 @@
                 { icono: 'fa-cube', texto: 'Isométrico de línea...', accion: () => isometricoLinea() },
                 { icono: 'fa-magnifying-glass', texto: 'Buscar en el catálogo del fabricante...', accion: () => buscarCatalogo() },
                 'sep',
-                { icono: 'fa-scale-balanced', texto: 'Verificación del método (Crane TP-410M)...', accion: () => abrirVerificacionCrane() }
+                { icono: 'fa-scale-balanced', texto: 'Verificación del método (Crane TP-410M)...', accion: () => abrirVerificacionCrane() },
+                { icono: 'fa-vial-circle-check', texto: 'Batería de pruebas (regresión)...', accion: () => abrirBateria() }
             ]},
             { titulo: 'Opciones', items: [
                 { icono: 'fa-language', texto: 'Idioma', sub: () => [...Object.entries(IDIOMAS).map(([k, n]) => ({ icono: idioma === k ? 'fa-check' : 'fa-square', texto: n, accion: () => cambiarIdioma(k) })), 'sep',
@@ -13510,7 +13518,7 @@
                 const De = deCurva(el), R = radioCurvaMm(el), rD = R / De, tag = tagDe(el), r = ultimoResultado[el.id] || {}, tv = tuboVecino(el);
                 if (rD < 1.5 - 1e-6) fallo(el, `radio ${fmt(R, 0)} mm (${fmt(rD, 2)}·De) < 1,5·De: no se puede curvar; usa un codo`);
                 else if (rD < 3 - 1e-6) avisos.push(`${tag}: R = ${fmt(rD, 2)}·De < 3·De: curvado con mandril y control de ovalización.`);
-                if (tv) { const pm = pmaTuberia(tv, T), fe = factorEspesorCurva(rD), pmc = pm > 0 ? pm / fe : null, preq = Math.max(+r.pA || 0, +r.pB || 0, pDis);
+                if (tv) { const pm = +((pmaTuberia(tv, T) || {}).pma) || 0, fe = factorEspesorCurva(rD), pmc = pm > 0 ? pm / fe : null, preq = Math.max(+r.pA || 0, +r.pB || 0, pDis);
                     if (pmc != null && preq > 0 && pmc < preq) fallo(el, `PMA tras curvar ≈ ${fmt(pmc, 2)} bar < ${fmt(preq, 2)} bar: el tubo necesita ${fmt(fe, 2)}× el espesor mínimo antes de curvar (ASME B31.1 tabla 102.4.5); sube el schedule o el radio`); }
                 ['a', 'b'].forEach(pid => { const t = vecinoEn(el, pid); if (!t || t.type !== 'tuberia' || vistosRecto.has(t.id)) return; vistosRecto.add(t.id); const otro = vecinosDe(t).find(v => v.otro !== el); const L = +t.longitud || 0, Lmin = Math.max(50, rMinD * De);
                     if (L < Lmin && (!otro || otro.otro.subtype === 'curva' || otro.otro.type !== 'tuberia')) avisos.push(`${tag}: el tramo recto ${tagDe(t)} mide ${Math.round(L)} mm < ${Math.round(Lmin)} mm (${rMinD}·De): no hay sitio para la mordaza de la curvadora.`); });
@@ -13810,6 +13818,537 @@
             if (fmt === 'ifc') descargarArchivo(textoIFC(piezas), nom + '.ifc', 'application/x-step');
             else if (fmt === 'step') descargarArchivo(textoSTEP(piezas), nom + '.stp', 'application/step');
             else descargarArchivo(binarioSTL(piezas), nom + '.stl', 'model/stl');
+        }
+        // ==================================================================================
+        // v8.68 · CÁLCULO DE VARIANTES: calcula una copia de la red (otra revisión o un caso de operación) sin tocar
+        // la red del plano. Devuelve por elemento Q, V, hf, pA, pB, p, H, potencia y estado, más bombas, fallos y ruta crítica.
+        // ==================================================================================
+        const CLAVES_RES = ['Q', 'V', 'hf', 'pA', 'pB', 'p', 'H', 'potEje', 'etaOp', 'npshd'];
+        function calcularVariante(els, mutar) {
+            const bakE = elementosRed.slice(), est = bakE.map(e => [e, e.estado, e.esLineaCritica]), bakUR = ultimoResultado, bakUC = ultimoCalculo; let out;
+            try {
+                const copia = JSON.parse(JSON.stringify(els)); elementosRed.length = 0; copia.forEach(e => { try { normalizarElemento(e); } catch (x) { } elementosRed.push(e); });
+                if (mutar) mutar(elementosRed);
+                const g = construirGrafoRed(), a = construirAristas(g);
+                if (!a.length) out = { error: 'red sin elementos conectados' };
+                else { const r = calcularResultado(g, a);
+                    if (r.error) out = { error: String(r.error).split('\n')[0] };
+                    else { const por = {}; elementosRed.forEach(e => { const x = ultimoResultado[e.id]; if (!x) return; const o = { estado: e.estado || null, motivos: (x.motivos || []).slice() }; CLAVES_RES.forEach(k => { if (typeof x[k] === 'number' && isFinite(x[k])) o[k] = x[k]; }); por[e.id] = o; });
+                        const fl = r.resultado.fluido || fluidoActual();
+                        out = { por, rho: fl.rho, fallos: elementosRed.filter(e => e.estado === 'fallo').map(e => e.id), lc: r.resultado.lineaCritica ? r.resultado.lineaCritica.hfTotal : null, avisos: (r.resultado.avisosRed || []).slice(), els: JSON.parse(JSON.stringify(elementosRed.map(e => { const c = Object.assign({}, e); delete c.estado; delete c.esLineaCritica; return c; }))) }; }
+                }
+            } catch (e) { console.error(e); out = { error: e.message }; }
+            finally { elementosRed.length = 0; bakE.forEach(e => elementosRed.push(e)); est.forEach(([e, s, l]) => { e.estado = s; e.esLineaCritica = l; }); ultimoResultado = bakUR; ultimoCalculo = bakUC; }
+            return out;
+        }
+        const potBomba = (r, rho) => r ? (r.potEje != null ? r.potEje : (r.Q > 0 && r.H > 0 ? rho * G * (r.Q / 3600) * r.H / 1000 / ((r.etaOp > 1 ? r.etaOp / 100 : r.etaOp) || 0.7) : 0)) : 0;
+
+        // ==================================================================================
+        // v8.68 · 4 · CASOS DE OPERACIÓN (Cálculo › Casos de operación…). Varios estados de la misma red (bombas en marcha
+        // o paradas y con variador, válvulas abiertas, cerradas o estranguladas, caudal de cada consumo, nivel de los depósitos),
+        // tabla comparativa y el caso que manda en cada línea (velocidad, presión máxima) y en cada consumo (presión mínima).
+        // ==================================================================================
+        let CASOS = { sel: 0, res: null };
+        const camposCaso = e => e.type === 'bomba' ? [['parada', 'Parada', 'chk'], ['rpmTrabajo', 'rpm (variador)', 'num']]
+            : e.type === 'valvula' ? [['cerrada', 'Cerrada', 'chk'], ['apertura', 'Apertura %', 'num']]
+            : esConsumoT(e) ? [['qCons', 'Q (m³/h)', 'num'], ['pMin', 'p mín (bar)', 'num']]
+            : esDeposito(e) ? [['cotaLamina', 'Lámina (m)', 'num'], ['presionDep', 'p (bar)', 'num']] : [];
+        function casosProyecto() { if (!Array.isArray(proyecto.casosOperacion) || !proyecto.casosOperacion.length) proyecto.casosOperacion = [{ id: 'c' + Date.now(), nombre: 'Diseño', horas: 8000, cambios: {} }]; return proyecto.casosOperacion; }
+        function abrirCasos() {
+            cerrarMenus && cerrarMenus(); casosProyecto(); CASOS.res = null; CASOS.sel = Math.min(CASOS.sel, proyecto.casosOperacion.length - 1);
+            document.querySelector('#modal-red h3 span').innerHTML = '<i class="fa-solid fa-sliders text-blue-600 mr-1.5"></i> Casos de operación';
+            document.querySelector('#modal-red > div').style.width = 'min(1200px, 98vw)'; document.getElementById('modal-red').style.display = 'flex'; pintarCasos();
+        }
+        function pintarCasos() {
+            const C = proyecto.casosOperacion, c = C[CASOS.sel], els = elementosRed.filter(e => !esAnotacion(e) && camposCaso(e).length).sort((a, b) => (a.type > b.type ? 1 : a.type < b.type ? -1 : 0) || tagDe(a).localeCompare(tagDe(b), 'es', { numeric: true }));
+            const val = (e, k) => c.cambios[e.id] && k in c.cambios[e.id] ? c.cambios[e.id][k] : undefined;
+            const celda = (e, [k, , t]) => { const v = val(e, k), base = e[k], dif = v !== undefined;
+                return t === 'chk' ? `<input type="checkbox" ${(dif ? v : base) ? 'checked' : ''} onchange="cambioCaso('${e.id}','${k}',this.checked)">` : `<input type="number" step="any" value="${dif ? v : ''}" placeholder="${base == null || base === '' ? '—' : base}" onchange="cambioCaso('${e.id}','${k}',this.value)" class="w-20 border rounded px-1 py-0.5 text-right ${dif ? 'bg-amber-50 border-amber-400' : ''}">`; };
+            document.getElementById('red-content').innerHTML = `<div class="flex flex-wrap gap-1 items-center mb-2 text-xs">${C.map((x, i) => `<button onclick="CASOS.sel=${i};pintarCasos()" class="px-2 py-1 rounded border ${i === CASOS.sel ? 'bg-blue-600 text-white border-blue-600' : 'bg-white'}">${esc(x.nombre)}</button>`).join('')}
+                <button onclick="nuevoCaso(false)" class="px-2 py-1 border rounded" title="Caso nuevo igual al diseño"><i class="fa-solid fa-plus"></i></button><button onclick="nuevoCaso(true)" class="px-2 py-1 border rounded" title="Duplicar este caso"><i class="fa-solid fa-copy"></i></button>${C.length > 1 ? `<button onclick="borrarCaso()" class="px-2 py-1 border rounded text-rose-600" title="Eliminar este caso"><i class="fa-solid fa-trash"></i></button>` : ''}</div>
+                <div class="flex gap-3 items-center mb-2 text-xs"><label>Nombre <input value="${esc(c.nombre)}" onchange="proyecto.casosOperacion[CASOS.sel].nombre=this.value;marcarCambios(true);pintarCasos()" class="border rounded p-1 w-48"></label>
+                <label>Horas al año <input type="number" value="${c.horas || 0}" onchange="proyecto.casosOperacion[CASOS.sel].horas=+this.value||0;marcarCambios(true)" class="border rounded p-1 w-20"></label>
+                <span class="text-slate-500">Vacío = valor del plano (en gris). En ámbar, lo que cambia en este caso.</span></div>
+                <div class="max-h-[52vh] overflow-auto"><table class="w-full text-[11px]"><thead class="sticky top-0 bg-white"><tr class="text-left text-slate-500"><th class="py-1">Elemento</th><th>Tipo</th><th colspan="4">Parámetros del caso</th></tr></thead><tbody>
+                ${els.map(e => `<tr class="border-t"><td class="py-0.5 pr-2 whitespace-nowrap">${esc(tagDe(e))}</td><td class="pr-2 text-slate-500">${esc(nombreTipo(e))}</td>${camposCaso(e).map(f => `<td class="pr-3 whitespace-nowrap"><span class="text-slate-500 mr-1">${f[1]}</span>${celda(e, f)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+            document.getElementById('red-footer').innerHTML = `<div class="flex gap-2 w-full text-xs"><span class="text-slate-400 self-center flex-1">${C.length} caso(s). Se guardan con el proyecto.</span><button onclick="calcularCasos()" class="px-3 py-1.5 bg-blue-600 text-white rounded"><i class="fa-solid fa-calculator mr-1"></i>Calcular todos y comparar</button><button onclick="cerrarModalRed()" class="px-3 py-1.5 border rounded">Cerrar</button></div>`;
+        }
+        function cambioCaso(id, k, v) {
+            const c = proyecto.casosOperacion[CASOS.sel], e = elementosRed.find(x => x.id === id); c.cambios[id] = c.cambios[id] || {};
+            if (typeof v === 'boolean') { if (!!e[k] === v) delete c.cambios[id][k]; else c.cambios[id][k] = v; }
+            else if (v === '' || v == null) delete c.cambios[id][k]; else c.cambios[id][k] = +String(v).replace(',', '.');
+            if (!Object.keys(c.cambios[id]).length) delete c.cambios[id]; marcarCambios(true); pintarCasos();
+        }
+        function nuevoCaso(dup) { const C = proyecto.casosOperacion, b = C[CASOS.sel]; C.push(dup ? { id: 'c' + Date.now(), nombre: b.nombre + ' (copia)', horas: 0, cambios: JSON.parse(JSON.stringify(b.cambios)) } : { id: 'c' + Date.now(), nombre: `Caso ${C.length + 1}`, horas: 0, cambios: {} }); CASOS.sel = C.length - 1; marcarCambios(true); pintarCasos(); }
+        function borrarCaso() { const C = proyecto.casosOperacion; C.splice(CASOS.sel, 1); CASOS.sel = Math.max(0, CASOS.sel - 1); marcarCambios(true); pintarCasos(); }
+        const aplicarCambiosCaso = cambios => els => els.forEach(e => { const c = cambios[e.id]; if (c) Object.assign(e, c); if (e.type === 'bomba' && c && c.rpmTrabajo > 0 && !(+e.rpm > 0)) { e.rpm = 2900; } });
+        function calcularCasos() {
+            const C = proyecto.casosOperacion, base = elementosRed.filter(e => !esAnotacion(e));
+            CASOS.res = C.map(c => Object.assign({ caso: c }, calcularVariante(elementosRed, aplicarCambiosCaso(c.cambios))));
+            const R = CASOS.res, ok = R.filter(r => !r.error), f2 = x => x == null ? '—' : fmt(x, 2), col = i => `<th class="px-2 text-right">${esc(C[i].nombre)}</th>`;
+            // caso que manda
+            const lin = [...new Set(base.filter(e => e.type === 'tuberia' && e.linea).map(e => e.linea))].sort((a, b) => String(a).localeCompare(String(b), 'es', { numeric: true }));
+            const filaLinea = L => { const ts = base.filter(e => e.type === 'tuberia' && e.linea === L); const vals = R.map(r => r.error ? null : { v: Math.max(0, ...ts.map(t => (r.por[t.id] || {}).V || 0)), p: Math.max(0, ...ts.map(t => Math.max((r.por[t.id] || {}).pA || 0, (r.por[t.id] || {}).pB || 0))) });
+                const iv = vals.reduce((m, x, i) => x && (m < 0 || x.v > vals[m].v) ? i : m, -1), ip = vals.reduce((m, x, i) => x && (m < 0 || x.p > vals[m].p) ? i : m, -1);
+                return `<tr class="border-t"><td class="py-0.5 pr-2">Línea ${esc(L)} · v máx / p máx</td>${vals.map((x, i) => `<td class="px-2 text-right">${x ? `<span class="${i === iv ? 'font-bold text-rose-700' : ''}">${fmt(x.v, 2)} m/s</span> · <span class="${i === ip ? 'font-bold text-rose-700' : ''}">${fmt(x.p, 2)} bar</span>` : '—'}</td>`).join('')}</tr>`; };
+            const cons = base.filter(esConsumoT), filaCons = e => { const vals = R.map(r => r.error ? null : (r.por[e.id] || {}).p), im = vals.reduce((m, x, i) => x != null && (m < 0 || x < vals[m]) ? i : m, -1);
+                return `<tr class="border-t"><td class="py-0.5 pr-2">${esc(tagDe(e))} · p disponible${+e.pMin > 0 ? ` (mín ${e.pMin})` : ''}</td>${vals.map((x, i) => `<td class="px-2 text-right ${x != null && +e.pMin > 0 && x < +e.pMin ? 'text-rose-700' : ''} ${i === im ? 'font-bold' : ''}">${x == null ? '—' : fmt(x, 2) + ' bar'}</td>`).join('')}</tr>`; };
+            const bombas = base.filter(e => e.type === 'bomba'), filaB = e => `<tr class="border-t"><td class="py-0.5 pr-2">${esc(tagDe(e))} · Q / H / P eje</td>${R.map(r => { const x = !r.error && r.por[e.id]; return `<td class="px-2 text-right">${x && x.Q > 1e-6 ? `${fQ(x.Q, 2)} ${lQ()} · ${fmt(x.H, 1)} m · ${fmt(potBomba(x, r.rho), 2)} kW` : 'parada'}</td>`; }).join('')}</tr>`;
+            const energia = R.map(r => r.error ? null : bombas.reduce((s, e) => s + potBomba(r.por[e.id], r.rho), 0));
+            document.getElementById('red-content').innerHTML = `<div class="max-h-[64vh] overflow-auto"><table class="w-full text-[11px]"><thead class="sticky top-0 bg-white"><tr class="text-slate-500"><th class="text-left py-1">Resultado</th>${C.map((_, i) => col(i)).join('')}</tr></thead><tbody>
+                <tr class="border-t"><td class="py-0.5 pr-2 font-bold">Estado</td>${R.map(r => `<td class="px-2 text-right">${r.error ? `<span class="text-rose-700" title="${esc(r.error)}">no calcula</span>` : r.fallos.length ? `<span class="text-rose-700 font-bold">${r.fallos.length} no cumplen</span>` : '<span class="text-emerald-700 font-bold">OK</span>'}</td>`).join('')}</tr>
+                <tr class="border-t"><td class="py-0.5 pr-2">Ruta crítica (m)</td>${R.map(r => `<td class="px-2 text-right">${r.error ? '—' : f2(r.lc)}</td>`).join('')}</tr>
+                ${bombas.map(filaB).join('')}
+                <tr class="border-t"><td class="py-0.5 pr-2">Potencia en el eje total (kW) · energía (kWh/año)</td>${energia.map((x, i) => `<td class="px-2 text-right">${x == null ? '—' : `${fmt(x, 2)} · ${Math.round(x * (+C[i].horas || 0)).toLocaleString('es-ES')}`}</td>`).join('')}</tr>
+                ${lin.map(filaLinea).join('')}${cons.map(filaCons).join('')}
+                ${R.some(r => r.error) ? `<tr class="border-t"><td colspan="${C.length + 1}" class="text-rose-700 py-1">${R.filter(r => r.error).map(r => `${esc(r.caso.nombre)}: ${esc(r.error)}`).join('<br>')}</td></tr>` : ''}
+                </tbody></table>
+                <p class="text-[10px] text-slate-500 mt-2">En negrita y rojo, el caso que manda: velocidad máxima y presión máxima de cada línea (para el diseño y la PMA), y presión mínima de cada consumo. Fallos de cada caso: ${R.filter(r => !r.error && r.fallos.length).map(r => `<b>${esc(r.caso.nombre)}</b>: ${r.fallos.map(id => esc(tagDe(base.find(e => e.id === id) || { id }))).join(', ')}`).join(' · ') || 'ninguno'}.</p></div>`;
+            document.getElementById('red-footer').innerHTML = `<div class="flex gap-2 w-full text-xs"><button onclick="pintarCasos()" class="px-3 py-1.5 border rounded"><i class="fa-solid fa-arrow-left mr-1"></i>Editar casos</button><span class="flex-1"></span><button onclick="exportarCasos()" class="px-3 py-1.5 border rounded"><i class="fa-solid fa-file-excel mr-1 text-emerald-600"></i>Excel</button><button onclick="cerrarModalRed()" class="px-3 py-1.5 bg-blue-600 text-white rounded">Cerrar</button></div>`;
+        }
+        async function exportarCasos() {
+            if (!puedeGuardar('exportar los casos')) return; let X; try { X = await cargarXLSX(); } catch (e) { aviso(e.message, 'error'); return; }
+            const C = proyecto.casosOperacion, R = CASOS.res || [], base = elementosRed.filter(e => !esAnotacion(e)), A = [['Elemento', 'Tipo', 'Línea', ...C.flatMap(c => [`${c.nombre} · Q`, `${c.nombre} · V (m/s)`, `${c.nombre} · pA (bar)`, `${c.nombre} · pB (bar)`, `${c.nombre} · estado`])]];
+            base.forEach(e => A.push([tagDe(e), nombreTipo(e), e.linea || '', ...R.flatMap(r => { const x = !r.error && r.por[e.id] || {}; return [x.Q ?? '', x.V ?? '', x.pA ?? x.p ?? '', x.pB ?? '', r.error ? 'no calcula' : x.estado === 'fallo' ? 'NO CUMPLE' : 'OK']; })]));
+            const D = [['Caso', 'Horas/año', 'Cambios']]; C.forEach(c => D.push([c.nombre, c.horas || 0, Object.entries(c.cambios).map(([id, ch]) => `${tagDe(elementosRed.find(e => e.id === id) || { id })}: ${Object.entries(ch).map(([k, v]) => k + '=' + v).join(', ')}`).join(' | ')]));
+            const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(D), 'Casos'); X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(A), 'Resultados'); X.writeFile(wb, `${proyecto.numero || 'PIPING'}_CASOS.xlsx`);
+        }
+
+        // ==================================================================================
+        // v8.68 · 5 · BOMBAS: combinaciones en serie / paralelo y variador (Cálculo › Bombas: combinaciones, curva del sistema y energía…).
+        // Cada combinación de bombas en marcha, a la velocidad elegida, se calcula con la red real (serie o paralelo según el dibujo).
+        // Curva del sistema: puntos de trabajo barriendo la velocidad (40–110 %). Energía anual con η motor y η variador.
+        // ==================================================================================
+        let BCOMB = { filas: null, precio: 0.15, etaM: 0.93, etaV: 0.97, sel: 0 };
+        function abrirBombasComb() {
+            cerrarMenus && cerrarMenus(); const B = elementosRed.filter(e => e.type === 'bomba');
+            if (!B.length) { aviso('No hay bombas en la hoja.', 'error'); return; }
+            if (B.length > 5) { aviso('Más de 5 bombas: se muestran las combinaciones de las 5 primeras.', 'error'); }
+            const b5 = B.slice(0, 5), filas = [];
+            for (let m = 1; m < (1 << b5.length); m++) { const on = b5.filter((_, i) => m & (1 << i)); filas.push({ ids: on.map(e => e.id), vel: 100, horas: m === (1 << b5.filter(e => !e.reservaDe).length) - 1 && b5.every((e, i) => !!(m & (1 << i)) === !e.reservaDe) ? 8000 : 0, usar: on.length <= 3 }); }
+            BCOMB.filas = filas; BCOMB.res = null; BCOMB.bombas = b5;
+            document.querySelector('#modal-red h3 span').innerHTML = '<i class="fa-solid fa-fan text-blue-600 mr-1.5"></i> Bombas: combinaciones, curva del sistema y energía';
+            document.querySelector('#modal-red > div').style.width = 'min(1250px, 98vw)'; document.getElementById('modal-red').style.display = 'flex'; calcularBombasComb();
+        }
+        function varianteBombas(f, velPct) {
+            return calcularVariante(elementosRed, els => els.filter(e => e.type === 'bomba').forEach(e => { const on = f.ids.includes(e.id); e.parada = !on; if (on) { e.reservaDe = null; if (!(+e.rpm > 0)) e.rpm = 2900; e.rpmTrabajo = +e.rpm * (velPct / 100); } }));
+        }
+        function grupoBombas(r, ids) {   // serie si todas llevan el mismo caudal; si no, paralelo
+            const xs = ids.map(id => r.por[id]).filter(Boolean); if (!xs.length) return null; const Qs = xs.map(x => x.Q || 0), Hs = xs.map(x => x.H || 0);
+            const serie = xs.length > 1 && Math.max(...Qs) - Math.min(...Qs) < 0.01 * Math.max(...Qs, 1e-9);
+            return { Q: serie ? Qs[0] : Qs.reduce((a, b) => a + b, 0), H: serie ? Hs.reduce((a, b) => a + b, 0) : Math.max(...Hs), serie: xs.length > 1 ? (serie ? 'serie' : 'paralelo') : '' };
+        }
+        function calcularBombasComb() {
+            const F = BCOMB.filas; BCOMB.res = F.map(f => f.usar ? varianteBombas(f, f.vel) : null);
+            // curva del sistema con la combinación seleccionada
+            const fs = F[BCOMB.sel] || F[0]; BCOMB.sist = [];
+            for (let v = 40; v <= 110; v += 10) { const r = varianteBombas(fs, v); if (!r.error) { const g = grupoBombas(r, fs.ids); if (g && g.Q > 1e-6) BCOMB.sist.push({ v, Q: g.Q, H: g.H }); } }
+            pintarBombasComb();
+        }
+        function svgCurvaSistema() {
+            const S = BCOMB.sist || [], F = BCOMB.filas, R = BCOMB.res, pts = S.map(p => [p.Q, p.H]);
+            R.forEach((r, i) => { if (r && !r.error) { const g = grupoBombas(r, F[i].ids); if (g) pts.push([g.Q, g.H]); } });
+            if (!pts.length) return '<p class="text-xs text-slate-400">Sin puntos de trabajo.</p>';
+            const W = 520, H = 300, m = { l: 48, r: 12, t: 12, b: 34 }, qx = Math.max(...pts.map(p => p[0])) * 1.15 || 1, hx = Math.max(...pts.map(p => p[1])) * 1.15 || 1;
+            const X = q => m.l + q / qx * (W - m.l - m.r), Y = h => H - m.b - h / hx * (H - m.t - m.b);
+            let s = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:560px;font:10px Arial">`;
+            for (let i = 0; i <= 5; i++) { const q = qx * i / 5, h = hx * i / 5; s += `<line x1="${X(q)}" y1="${m.t}" x2="${X(q)}" y2="${H - m.b}" stroke="#e2e8f0"/><text x="${X(q)}" y="${H - m.b + 12}" text-anchor="middle" fill="#64748b">${fQ(q, 1)}</text><line x1="${m.l}" y1="${Y(h)}" x2="${W - m.r}" y2="${Y(h)}" stroke="#e2e8f0"/><text x="${m.l - 4}" y="${Y(h) + 3}" text-anchor="end" fill="#64748b">${fmt(h, hx < 2 ? 2 : hx < 20 ? 1 : 0)}</text>`; }
+            s += `<text x="${(W + m.l) / 2}" y="${H - 4}" text-anchor="middle" fill="#334155">Q (${lQ()})</text><text transform="translate(11 ${(H - m.b) / 2}) rotate(-90)" text-anchor="middle" fill="#334155">H (m)</text>`;
+            if (S.length > 1) s += `<polyline points="${S.map(p => `${X(p.Q)},${Y(p.H)}`).join(' ')}" fill="none" stroke="#2563eb" stroke-width="2"/>` + S.map(p => `<circle cx="${X(p.Q)}" cy="${Y(p.H)}" r="2.2" fill="#2563eb"/><text x="${X(p.Q) + 4}" y="${Y(p.H) - 4}" fill="#2563eb" font-size="8">${p.v}%</text>`).join('');
+            R.forEach((r, i) => { if (!r || r.error) return; const g = grupoBombas(r, F[i].ids); if (!g) return; s += `<circle cx="${X(g.Q)}" cy="${Y(g.H)}" r="${i === BCOMB.sel ? 5 : 3.5}" fill="${r.fallos.length ? '#dc2626' : '#16a34a'}" stroke="#fff"/><text x="${X(g.Q) + 6}" y="${Y(g.H) + 12}" font-size="8.5" fill="#0f172a">${i + 1}</text>`; });
+            return s + `</svg><p class="text-[10px] text-slate-500">Azul: curva del sistema vista por la combinación ${BCOMB.sel + 1} (puntos de trabajo a 40–110 % de velocidad). Verde/rojo: punto de trabajo de cada combinación (cumple / no cumple).</p>`;
+        }
+        function pintarBombasComb() {
+            const F = BCOMB.filas, R = BCOMB.res, B = BCOMB.bombas, eta = BCOMB.etaM, f2 = x => fmt(x, 2);
+            const filas = F.map((f, i) => { const r = R[i], g = r && !r.error ? grupoBombas(r, f.ids) : null, Peje = r && !r.error ? f.ids.reduce((s, id) => s + potBomba(r.por[id], r.rho), 0) : null, Pel = Peje == null ? null : Peje / (eta * (f.vel < 100 ? BCOMB.etaV : 1)), E = Pel == null ? null : Pel * (+f.horas || 0);
+                f._E = E; f._Pel = Pel;
+                return `<tr class="border-t ${i === BCOMB.sel ? 'bg-blue-50' : ''}"><td class="py-0.5"><input type="checkbox" ${f.usar ? 'checked' : ''} onchange="BCOMB.filas[${i}].usar=this.checked"></td><td class="pr-2 cursor-pointer" onclick="BCOMB.sel=${i};calcularBombasComb()"><b>${i + 1}</b> · ${f.ids.map(id => esc(tagDe(B.find(b => b.id === id)))).join(' + ')}${g && g.serie ? ` <span class="text-slate-500">(${g.serie})</span>` : ''}</td>
+                    <td><input type="number" value="${f.vel}" min="30" max="120" onchange="BCOMB.filas[${i}].vel=+this.value||100" class="w-14 border rounded px-1 text-right"> %</td><td><input type="number" value="${f.horas}" onchange="BCOMB.filas[${i}].horas=+this.value||0;pintarBombasComb()" class="w-16 border rounded px-1 text-right"></td>
+                    <td class="text-right px-1">${!f.usar ? '' : !r ? '' : r.error ? `<span class="text-rose-700" title="${esc(r.error)}">no calcula</span>` : g ? fQ(g.Q, 2) : '—'}</td><td class="text-right px-1">${g ? fmt(g.H, 1) : ''}</td>
+                    <td class="text-right px-1">${r && !r.error ? f.ids.map(id => { const x = r.por[id] || {}; const e = x.etaOp > 1 ? x.etaOp : x.etaOp * 100; return e > 0 ? fmt(e, 0) + ' %' : '—'; }).join(' / ') : ''}</td><td class="text-right px-1">${Peje == null ? '' : f2(Peje)}</td><td class="text-right px-1">${Pel == null ? '' : f2(Pel)}</td>
+                    <td class="text-right px-1">${E == null ? '' : Math.round(E).toLocaleString('es-ES')}</td><td class="text-right px-1">${E == null ? '' : Math.round(E * BCOMB.precio).toLocaleString('es-ES') + ' €'}</td><td class="px-1">${r && !r.error ? (r.fallos.length ? `<span class="text-rose-700">${r.fallos.length} no cumplen</span>` : '<span class="text-emerald-700">OK</span>') : ''}</td></tr>`; }).join('');
+            const Et = F.reduce((s, f) => s + (f._E || 0), 0);
+            document.getElementById('red-content').innerHTML = `<div class="flex gap-3 items-center mb-2 text-xs flex-wrap"><label>Precio de la energía <input type="number" step="0.01" value="${BCOMB.precio}" onchange="BCOMB.precio=+this.value||0;pintarBombasComb()" class="w-16 border rounded p-1"> €/kWh</label><label>η motor <input type="number" step="0.01" value="${BCOMB.etaM}" onchange="BCOMB.etaM=+this.value||0.93;pintarBombasComb()" class="w-14 border rounded p-1"></label><label>η variador <input type="number" step="0.01" value="${BCOMB.etaV}" onchange="BCOMB.etaV=+this.value||0.97;pintarBombasComb()" class="w-14 border rounded p-1"></label><span class="text-slate-500">Clic en una combinación: su curva del sistema.</span></div>
+                <div class="grid gap-3" style="grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)"><div class="max-h-[60vh] overflow-auto"><table class="w-full text-[11px]"><thead class="sticky top-0 bg-white"><tr class="text-slate-500 text-left"><th></th><th>Combinación</th><th>Velocidad</th><th>h/año</th><th class="text-right">Q (${lQ()})</th><th class="text-right">H (m)</th><th class="text-right">η</th><th class="text-right">P eje (kW)</th><th class="text-right">P eléc. (kW)</th><th class="text-right">kWh/año</th><th class="text-right">Coste/año</th><th>Estado</th></tr></thead><tbody>${filas}</tbody>
+                <tfoot><tr class="border-t font-bold"><td></td><td colspan="8">Total anual</td><td class="text-right">${Math.round(Et).toLocaleString('es-ES')}</td><td class="text-right">${Math.round(Et * BCOMB.precio).toLocaleString('es-ES')} €</td><td></td></tr></tfoot></table></div><div>${svgCurvaSistema()}</div></div>`;
+            document.getElementById('red-footer').innerHTML = `<div class="flex gap-2 w-full text-xs"><span class="text-slate-400 self-center flex-1">Serie o paralelo según cómo estén dibujadas. Sin rpm en la bomba se toma 2900 rpm para el variador (solo cuenta la relación).</span><button onclick="calcularBombasComb()" class="px-3 py-1.5 bg-blue-600 text-white rounded"><i class="fa-solid fa-rotate mr-1"></i>Recalcular</button><button onclick="cerrarModalRed()" class="px-3 py-1.5 border rounded">Cerrar</button></div>`;
+        }
+
+        // ==================================================================================
+        // v8.68 · 15 · COMPARAR REVISIONES (Archivo › Comparar revisiones (cambios y resultados)…): dos revisiones cualesquiera
+        // (o la actual), con cambios de datos y de resultados (recalcula ambas). Nubes de revisión en el plano (se imprimen).
+        // ==================================================================================
+        const NOMBRES_CAMPO = { material: 'material', serie: 'serie', dn: 'DN', dnMenor: 'DN menor', longitud: 'longitud (mm)', cotaA: 'cota a', cotaB: 'cota b', cota: 'cota', pn: 'rating', modoK: 'modo K', craneTipo: 'tipo Crane', k: 'K', cvUsuario: 'Cv', kvs: 'Kvs', apertura: 'apertura %', caudal: 'Q bomba', presion: 'p bomba', h0: 'H0', npsh: 'NPSHr', qNom: 'Q nominal', dpNom: 'Δp nominal', qCons: 'Q consumo', pMin: 'p mín', cotaLamina: 'lámina', presionDep: 'p depósito', aislamiento: 'aislamiento', linea: 'línea', reservaDe: 'reserva de', anguloCurva: 'ángulo curva', radioCurvaD: 'R curva', rpmTrabajo: 'rpm' };
+        function elementosRevision(rev) {   // rev: objeto de proyecto.revisiones o 'actual'
+            if (rev === 'actual') return elementosRed.filter(e => !esAnotacion(e)).map(e => { const c = Object.assign({}, e); delete c.estado; delete c.esLineaCritica; return c; });
+            let a = null; if (rev.hojas) { const h = rev.hojas.find(x => x.id === codigoHoja()); a = h ? h.e : []; } else a = JSON.parse(rev.red).e;
+            return (a || []).filter(e => !esAnotacion(e));
+        }
+        function difRevisiones(A, B) {   // A antes, B después
+            const nuevos = [], borrados = [], cambiados = [];
+            B.forEach(e => { const a = A.find(x => x.id === e.id); if (!a) { nuevos.push(e); return; } const d = CAMPOS_DIFF.concat(['anguloCurva', 'radioCurvaD', 'rpmTrabajo']).filter(k => String(a[k] ?? '') !== String(e[k] ?? '')); if (d.length) cambiados.push({ e, a, d }); });
+            A.forEach(a => { if (!B.some(e => e.id === a.id)) borrados.push(a); });
+            return { nuevos, borrados, cambiados };
+        }
+        function abrirCompararRevisiones() {
+            cerrarMenus && cerrarMenus(); const rs = (proyecto.revisiones || []).filter(r => r.red || r.hojas);
+            if (!rs.length) { aviso('No hay revisiones registradas con dibujo (Archivo › Registrar revisión…).', 'error'); return; }
+            const opt = (sel) => rs.map((r, i) => `<option value="${i}" ${sel === i ? 'selected' : ''}>Rev. ${esc(String(r.rev))} · ${fechaDMA(r.fecha)}${r.descripcion ? ' · ' + esc(r.descripcion) : ''}</option>`).join('') + `<option value="actual" ${sel === 'actual' ? 'selected' : ''}>Actual (en curso: Rev. ${esc(String(proyecto.revision || '0'))})</option>`;
+            document.querySelector('#modal-red h3 span').innerHTML = '<i class="fa-solid fa-code-compare text-blue-600 mr-1.5"></i> Comparar revisiones';
+            document.querySelector('#modal-red > div').style.width = 'min(1200px, 98vw)'; document.getElementById('modal-red').style.display = 'flex';
+            document.getElementById('red-content').innerHTML = `<div class="flex gap-3 items-center text-xs mb-2 flex-wrap"><label>Antes <select id="cr-a" class="border rounded p-1">${opt(rs.length - 1)}</select></label><label>Después <select id="cr-b" class="border rounded p-1">${opt('actual')}</select></label>
+                <label class="flex items-center gap-1"><input id="cr-res" type="checkbox" checked>Recalcular y comparar resultados</label><button onclick="compararRevisiones()" class="px-3 py-1 bg-blue-600 text-white rounded">Comparar</button></div><div id="cr-out" class="text-xs text-slate-500">Hoja ${esc(codigoHoja())}. Elige las dos revisiones.</div>`;
+            document.getElementById('red-footer').innerHTML = `<div class="flex gap-2 w-full text-xs"><span class="flex-1"></span><button onclick="exportarCompRev()" class="px-3 py-1.5 border rounded"><i class="fa-solid fa-file-excel mr-1 text-emerald-600"></i>Excel</button><button onclick="cerrarModalRed()" class="px-3 py-1.5 bg-blue-600 text-white rounded">Cerrar</button></div>`;
+        }
+        let COMPREV = null;
+        function compararRevisiones() {
+            const rs = (proyecto.revisiones || []).filter(r => r.red || r.hojas), sa = document.getElementById('cr-a').value, sb = document.getElementById('cr-b').value;
+            const ra = sa === 'actual' ? 'actual' : rs[+sa], rb = sb === 'actual' ? 'actual' : rs[+sb], nom = r => r === 'actual' ? `actual (Rev. ${proyecto.revision || '0'})` : `Rev. ${r.rev}`;
+            const A = elementosRevision(ra), B = elementosRevision(rb), D = difRevisiones(A, B), res = document.getElementById('cr-res').checked;
+            const RA = res ? calcularVariante(A) : null, RB = res ? calcularVariante(B) : null;
+            COMPREV = { ra, rb, A, B, D, RA, RB, nA: nom(ra), nB: nom(rb) };
+            const etiq = k => NOMBRES_CAMPO[k] || k, f2 = x => x == null ? '—' : fmt(x, 2), d = (x, y) => x != null && y != null && Math.abs(y - x) > Math.max(0.02 * Math.abs(x), 0.01);
+            const filaRes = (id, e) => { if (!res) return ''; const a = RA && !RA.error && RA.por[id] || {}, b = RB && !RB.error && RB.por[id] || {};
+                const c = (k, u, dig = 2) => `<td class="px-1 text-right ${d(a[k], b[k]) ? 'bg-amber-50 font-bold' : ''}">${a[k] == null && b[k] == null ? '' : `${a[k] == null ? '—' : (k === 'Q' ? fQ(a[k], dig) : fmt(a[k], dig))} → ${b[k] == null ? '—' : (k === 'Q' ? fQ(b[k], dig) : fmt(b[k], dig))}`}</td>`;
+                const pk = e.type === 'terminal' ? 'p' : 'pB'; return c('Q', '') + c('V', '') + c(pk, '') + `<td class="px-1">${(a.estado === 'fallo' ? '✗' : a.estado ? '✓' : '·')} → ${(b.estado === 'fallo' ? '<span class="text-rose-700 font-bold">✗</span>' : b.estado ? '✓' : '·')}</td>`; };
+            const filas = [];
+            D.nuevos.forEach(e => filas.push(`<tr class="border-t"><td class="py-0.5 text-emerald-700 font-bold">Añadido</td><td>${esc(tagDe(e))}</td><td class="text-slate-500">${esc(nombreTipo(e))}</td>${filaRes(e.id, e)}</tr>`));
+            D.borrados.forEach(e => filas.push(`<tr class="border-t"><td class="py-0.5 text-rose-700 font-bold">Eliminado</td><td>${esc(tagDe(e))}</td><td class="text-slate-500">${esc(nombreTipo(e))}</td>${filaRes(e.id, e)}</tr>`));
+            D.cambiados.forEach(({ e, a, d: ks }) => filas.push(`<tr class="border-t"><td class="py-0.5 text-amber-600 font-bold">Modificado</td><td>${esc(tagDe(e))}</td><td>${ks.map(k => `${esc(etiq(k))}: ${esc(String(a[k] ?? '—'))} → <b>${esc(String(e[k] ?? '—'))}</b>`).join('; ')}</td>${filaRes(e.id, e)}</tr>`));
+            // elementos sin cambios de datos pero con resultados distintos
+            if (res && RA && RB && !RA.error && !RB.error) B.filter(e => !D.nuevos.includes(e) && !D.cambiados.some(c => c.e === e)).forEach(e => { const a = RA.por[e.id] || {}, b = RB.por[e.id] || {}; if (d(a.Q, b.Q) || d(a.V, b.V) || d(a.pB ?? a.p, b.pB ?? b.p) || (a.estado !== b.estado)) filas.push(`<tr class="border-t text-slate-600"><td class="py-0.5">Resultado</td><td>${esc(tagDe(e))}</td><td class="text-slate-400">sin cambios de datos</td>${filaRes(e.id, e)}</tr>`); });
+            const resumen = r => !r ? '' : r.error ? `<span class="text-rose-700">no calcula: ${esc(r.error)}</span>` : `${r.fallos.length ? `<span class="text-rose-700 font-bold">${r.fallos.length} no cumplen</span>` : '<span class="text-emerald-700 font-bold">OK</span>'} · ruta crítica ${f2(r.lc)} m`;
+            document.getElementById('cr-out').innerHTML = `<p class="mb-1 text-slate-700"><b>${esc(COMPREV.nA)}</b> → <b>${esc(COMPREV.nB)}</b>: ${D.nuevos.length} añadidos, ${D.cambiados.length} modificados, ${D.borrados.length} eliminados.${res ? `<br>Cálculo: antes ${resumen(RA)} · después ${resumen(RB)}` : ''}</p>
+                <div class="max-h-[56vh] overflow-auto"><table class="w-full text-[11px]"><thead class="sticky top-0 bg-white"><tr class="text-left text-slate-500"><th>Cambio</th><th>Elemento</th><th>Datos</th>${res ? `<th class="text-right">Q (${lQ()})</th><th class="text-right">V (m/s)</th><th class="text-right">p salida (bar)</th><th>Cumple</th>` : ''}</tr></thead><tbody>${filas.join('') || '<tr><td colspan="7" class="text-slate-400 py-2">Sin diferencias.</td></tr>'}</tbody></table></div>
+                <div class="mt-2 flex items-center gap-2 text-xs">${rb === 'actual' && ra !== 'actual' ? `<label class="flex items-center gap-1"><input type="checkbox" ${String(proyecto.nubesRev ?? '') === String(ra.rev) ? 'checked' : ''} onchange="proyecto.nubesRev=this.checked?'${esc(String(ra.rev))}':null;NUBES_CACHE=null;marcarCambios(true);renderizarVectorial()">Nubes de revisión en el plano respecto a la Rev. ${esc(String(ra.rev))} (se imprimen y salen en PDF/DXF/SVG)</label>` : '<span class="text-slate-400">Las nubes del plano se ponen comparando una revisión con la actual.</span>'}</div>`;
+        }
+        async function exportarCompRev() {
+            if (!COMPREV) { aviso('Compara primero.', 'error'); return; } if (!puedeGuardar('exportar la comparación')) return; let X; try { X = await cargarXLSX(); } catch (e) { aviso(e.message, 'error'); return; }
+            const C = COMPREV, A = [['Cambio', 'Elemento', 'Tipo', 'Datos', `Q ${C.nA}`, `Q ${C.nB}`, `V ${C.nA}`, `V ${C.nB}`, `p ${C.nA}`, `p ${C.nB}`]], r = (R, id, k) => R && !R.error && R.por[id] ? R.por[id][k] ?? '' : '';
+            const fila = (t, e, dat) => A.push([t, tagDe(e), nombreTipo(e), dat, r(C.RA, e.id, 'Q'), r(C.RB, e.id, 'Q'), r(C.RA, e.id, 'V'), r(C.RB, e.id, 'V'), r(C.RA, e.id, 'pB') || r(C.RA, e.id, 'p'), r(C.RB, e.id, 'pB') || r(C.RB, e.id, 'p')]);
+            C.D.nuevos.forEach(e => fila('Añadido', e, '')); C.D.borrados.forEach(e => fila('Eliminado', e, '')); C.D.cambiados.forEach(({ e, a, d }) => fila('Modificado', e, d.map(k => `${NOMBRES_CAMPO[k] || k}: ${a[k] ?? '—'} → ${e[k] ?? '—'}`).join('; ')));
+            const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(A), 'Cambios'); X.writeFile(wb, `${proyecto.numero || 'PIPING'}_COMPARACION.xlsx`);
+        }
+        // nubes de revisión: contorno festoneado alrededor de cada grupo de cambios + triángulo con la revisión en curso
+        let NUBES_CACHE = null;
+        function pintarNubesRevision() {
+            document.getElementById('nubes-rev')?.remove();
+            if (proyecto.nubesRev == null || proyecto.nubesRev === '') return;
+            const rev = (proyecto.revisiones || []).find(r => String(r.rev) === String(proyecto.nubesRev) && (r.red || r.hojas)); if (!rev) return;
+            const key = proyecto.nubesRev + '|' + codigoHoja();
+            if (!NUBES_CACHE || NUBES_CACHE.key !== key) NUBES_CACHE = { key, A: elementosRevision(rev) };
+            const B = elementosRed.filter(e => !esAnotacion(e)), D = difRevisiones(NUBES_CACHE.A, B);
+            const caja = e => { try { const pp = obtenerPuertosConexion(e); if (e.type === 'tuberia' && pp.length >= 2) return [Math.min(pp[0].x, pp[1].x), Math.min(pp[0].y, pp[1].y), Math.max(pp[0].x, pp[1].x), Math.max(pp[0].y, pp[1].y)]; const s = (+e.scale || 1) * 50, x = +e.x || 0, y = mundoAScreenY(+e.y || 0); return [x, y, x + s, y + s]; } catch (x) { return null; } };
+            let cajas = [...D.nuevos, ...D.cambiados.map(c => c.e), ...D.borrados].map(caja).filter(Boolean).map(b => [b[0] - 10, b[1] - 10, b[2] + 10, b[3] + 10]);
+            for (let fus = true; fus;) { fus = false; for (let i = 0; i < cajas.length && !fus; i++) for (let j = i + 1; j < cajas.length; j++) { const a = cajas[i], b = cajas[j]; if (a[0] <= b[2] + 8 && b[0] <= a[2] + 8 && a[1] <= b[3] + 8 && b[1] <= a[3] + 8) { cajas[i] = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]; cajas.splice(j, 1); fus = true; break; } } }
+            if (!cajas.length) return;
+            const nube = ([x0, y0, x1, y1]) => { const r = 6, seg = (ax, ay, bx, by) => { const L = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.round(L / (2 * r))), dx = (bx - ax) / n, dy = (by - ay) / n; let s = ''; for (let i = 1; i <= n; i++) s += ` A ${Math.hypot(dx, dy) / 2} ${Math.hypot(dx, dy) / 2} 0 0 1 ${(ax + dx * i).toFixed(1)} ${(ay + dy * i).toFixed(1)}`; return s; };
+                return `M ${x0} ${y0}` + seg(x0, y0, x1, y0) + seg(x1, y0, x1, y1) + seg(x1, y1, x0, y1) + seg(x0, y1, x0, y0) + ' Z'; };
+            const rv = esc(String(proyecto.revision || '0')), g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.id = 'nubes-rev'; g.setAttribute('pointer-events', 'none'); g.setAttribute('data-capa', 'REVISION');
+            g.innerHTML = cajas.map(b => `<path d="${nube(b)}" fill="none" stroke="#dc2626" stroke-width="1.1"/><g transform="translate(${b[2] + 2} ${b[1] - 4})"><path d="M 0 0 L 7 -12 L 14 0 Z" fill="#fff" stroke="#dc2626" stroke-width="1"/><text x="7" y="-2.6" text-anchor="middle" font-size="7.5" font-family="Arial" fill="#dc2626" font-weight="bold">${rv}</text></g>`).join('');
+            svgCanvas.appendChild(g);
+        }
+        // ==================================================================================
+        // v8.69 · RUTA ENTRE DOS ELEMENTOS (camino más corto por la red) con los tubos en orden y el sentido de cada uno
+        // ==================================================================================
+        function rutaEntre(origen, destino) {
+            if (!origen || !destino) return null; const prev = new Map([[origen.id, null]]), cola = [origen];
+            while (cola.length) { const x = cola.shift(); if (x.id === destino.id) break; vecinosDe(x).forEach(v => { if (!prev.has(v.otro.id) && !esAnotacion(v.otro)) { prev.set(v.otro.id, { de: x, pEl: v.puertoOtro, pDe: v.puertoEl }); cola.push(v.otro); } }); }
+            if (!prev.has(destino.id)) return null; const out = []; let cur = destino, entrada = null;
+            for (;;) { const p = prev.get(cur.id); out.unshift({ el: cur, entra: p ? p.pEl : null }); if (!p) break; cur = p.de; }
+            return out;
+        }
+        const nombreRuta = r => r.map(x => tagDe(x.el)).join(' → ');
+        // módulo de elasticidad de la pared (Pa) y coeficiente de Poisson por material
+        function elasticidadTubo(t) { const m = String(t.material || '');
+            if (/inox/i.test(m)) return [193e9, 0.3]; if (/acero/i.test(m)) return [207e9, 0.3]; if (/cobre/i.test(m)) return [117e9, 0.34]; if (/fundici/i.test(m)) return [100e9, 0.28];
+            if (/hormig/i.test(m)) return [30e9, 0.2]; if (/PE80/i.test(m)) return [0.8e9, 0.46]; if (/PE100/i.test(m)) return [1.1e9, 0.46]; if (/PVC/i.test(m)) return [3.0e9, 0.4]; if (/PP/i.test(m)) return [1.3e9, 0.45]; if (/PVDF/i.test(m)) return [2.0e9, 0.4]; return [207e9, 0.3]; }
+        // celeridad de la onda (Korteweg): a = √((K/ρ) / (1 + c1·K·D/(E·e))), c1 = 1 − ν² (tubo anclado sin juntas de dilatación)
+        function celeridad(t, fl) { const d = datosTuberia(t), [E, nu] = elasticidadTubo(t), K = (((CAT.fluidos[fl.nombre] || {}).Kf) || 2200) * 1e6, D = d.Dint / 1000, e = Math.max(d.e, 0.1) / 1000, c1 = 1 - nu * nu;
+            return { a: Math.sqrt((K / fl.rho) / (1 + c1 * K * D / (E * e))), K, E, D, e, A: Math.PI * D * D / 4 }; }
+
+        // ==================================================================================
+        // v8.69 · GOLPE DE ARIETE (Cálculo › Golpe de ariete (transitorio, MOC)…). Método de las características sobre la ruta
+        // origen → extremo: tubos en serie con su celeridad y su fricción (calibrada con el régimen permanente calculado),
+        // depósito/bomba aguas arriba y válvula aguas abajo. Casos: cierre de la válvula (ley lineal o con exponente, tiempo Tc)
+        // o parada de la bomba (caudal a cero en Tr, retención cerrada). Envolventes de presión, p(t), Joukowsky, Michaud,
+        // comparación con la PMA de cada tubo y con la presión de vapor (separación de columna).
+        // ==================================================================================
+        function simularAriete(cfg) {
+            const fl = cfg.fl, g = G, rg = fl.rho * g, tubos = cfg.tubos;   // tubos: [{t, L (m), a, D, A, H0a, H0b, za, zb}]
+            const dtMin = Math.min(...tubos.map(p => p.L / p.a)) / Math.max(1, cfg.nMin || 4), dt = dtMin;
+            tubos.forEach(p => { p.N = Math.max(1, Math.round(p.L / (p.a * dt))); p.aC = p.L / (p.N * dt); p.B = p.aC / (g * p.A); });
+            const Q0 = cfg.Q0, Ltot = tubos.reduce((s, p) => s + p.L, 0), Hu = tubos[0].H0a, Hn = tubos[tubos.length - 1].H0b, dH = Math.max(Hu - Hn, 1e-6);
+            // fricción: R·Q² en cada tramo, repartida ∝ L/D⁵ para reproducir la pérdida del régimen permanente
+            const w = tubos.map(p => p.L / Math.pow(p.D, 5)), sw = w.reduce((a, b) => a + b, 0);
+            tubos.forEach((p, i) => { p.Rtot = Q0 > 1e-9 ? dH * (w[i] / sw) / (Q0 * Q0) : 0; p.R = p.Rtot / p.N; });
+            // estado inicial
+            let H = [], Qs = [], acum = Hu; tubos.forEach(p => { const hP = [], qP = []; for (let j = 0; j <= p.N; j++) { hP.push(acum - p.Rtot * Q0 * Q0 * j / p.N); qP.push(Q0); } acum -= p.Rtot * Q0 * Q0; H.push(hP); Qs.push(qP); });
+            const z = tubos.map(p => Array.from({ length: p.N + 1 }, (_, j) => p.za + (p.zb - p.za) * j / p.N));
+            const Hd = cfg.Hdown, dHv0 = Math.max(Hn - Hd, 0.02), tMax = cfg.tMax, pasos = Math.ceil(tMax / dt);
+            const Hmax = H.map(a => a.slice()), Hmin = H.map(a => a.slice()), serieV = [], serieU = [], nTx = Math.max(1, Math.floor(pasos / 600));
+            for (let n = 1; n <= pasos; n++) {
+                const t = n * dt, Hn2 = H.map(a => a.slice()), Qn2 = Qs.map(a => a.slice());
+                tubos.forEach((p, i) => { for (let j = 1; j < p.N; j++) { const Cp = H[i][j - 1] + p.B * Qs[i][j - 1] - p.R * Qs[i][j - 1] * Math.abs(Qs[i][j - 1]), Cm = H[i][j + 1] - p.B * Qs[i][j + 1] + p.R * Qs[i][j + 1] * Math.abs(Qs[i][j + 1]); Hn2[i][j] = (Cp + Cm) / 2; Qn2[i][j] = (Cp - Cm) / (2 * p.B); } });
+                // uniones en serie
+                for (let i = 0; i < tubos.length - 1; i++) { const p = tubos[i], q = tubos[i + 1], j = p.N;
+                    const Cp = H[i][j - 1] + p.B * Qs[i][j - 1] - p.R * Qs[i][j - 1] * Math.abs(Qs[i][j - 1]), Cm = H[i + 1][1] - q.B * Qs[i + 1][1] + q.R * Qs[i + 1][1] * Math.abs(Qs[i + 1][1]);
+                    const Hp = (Cp / p.B + Cm / q.B) / (1 / p.B + 1 / q.B), Qp = (Cp - Hp) / p.B; Hn2[i][j] = Hp; Qn2[i][j] = Qp; Hn2[i + 1][0] = Hp; Qn2[i + 1][0] = Qp; }
+                // aguas arriba
+                { const p = tubos[0], Cm = H[0][1] - p.B * Qs[0][1] + p.R * Qs[0][1] * Math.abs(Qs[0][1]);
+                    if (cfg.evento === 'bomba') { const Qp = t >= cfg.Tr ? 0 : Q0 * (1 - t / cfg.Tr); Qn2[0][0] = Math.max(0, Qp); Hn2[0][0] = Cm + p.B * Qn2[0][0]; }
+                    else { Hn2[0][0] = Hu; Qn2[0][0] = (Hu - Cm) / p.B; } }
+                // aguas abajo
+                { const k = tubos.length - 1, p = tubos[k], j = p.N, Cp = H[k][j - 1] + p.B * Qs[k][j - 1] - p.R * Qs[k][j - 1] * Math.abs(Qs[k][j - 1]);
+                    if (cfg.evento === 'bomba') { Hn2[k][j] = Hn; Qn2[k][j] = (Cp - Hn) / p.B; }
+                    else { const tau = t >= cfg.Tc ? 0 : Math.pow(1 - t / cfg.Tc, cfg.m || 1), Cv = (tau * Q0) ** 2 / dHv0, d = Cp - Hd;
+                        let Qp = 0; if (Cv > 0) Qp = d >= 0 ? 0.5 * (-Cv * p.B + Math.sqrt((Cv * p.B) ** 2 + 4 * Cv * d)) : -0.5 * (-Cv * p.B + Math.sqrt((Cv * p.B) ** 2 - 4 * Cv * d));
+                        Qn2[k][j] = Qp; Hn2[k][j] = Cp - p.B * Qp; } }
+                H = Hn2; Qs = Qn2;
+                H.forEach((a, i) => a.forEach((h, j) => { if (h > Hmax[i][j]) Hmax[i][j] = h; if (h < Hmin[i][j]) Hmin[i][j] = h; }));
+                if (n % nTx === 0) { const k = tubos.length - 1; serieV.push([t, (H[k][tubos[k].N] - z[k][tubos[k].N]) * rg / 1e5]); serieU.push([t, (H[0][0] - z[0][0]) * rg / 1e5]); }
+            }
+            // envolventes en presión manométrica (bar) a lo largo de la ruta
+            const env = []; let x0 = 0; tubos.forEach((p, i) => { for (let j = 0; j <= p.N; j++) env.push({ x: x0 + p.L * j / p.N, i, pmax: (Hmax[i][j] - z[i][j]) * rg / 1e5, pmin: (Hmin[i][j] - z[i][j]) * rg / 1e5, p0: (tubos[i].H0a + (tubos[i].H0b - tubos[i].H0a) * j / p.N - z[i][j]) * rg / 1e5 }); x0 += p.L; });
+            const V0 = Q0 / tubos[tubos.length - 1].A, aEq = Ltot / tubos.reduce((s, p) => s + p.L / p.a, 0);
+            return { dt, env, serieV, serieU, Ltot, aEq, tCrit: 2 * Ltot / aEq, joukowsky: aEq * V0 / g * rg / 1e5, V0 };
+        }
+        let ARIETE = null;
+        function abrirAriete() {
+            cerrarMenus && cerrarMenus();
+            const fuentes = elementosRed.filter(e => e.type === 'bomba' || esDeposito(e)), finales = elementosRed.filter(e => e.type === 'valvula' || esConsumoT(e) || esDeposito(e));
+            if (!fuentes.length || !finales.length) { aviso('Hace falta un origen (bomba o depósito) y un final (válvula, consumo o depósito).', 'error'); return; }
+            const sel = id => `<option value="${id.id}">${esc(tagDe(id))} · ${esc(nombreTipo(id))}</option>`, ultimaV = finales.filter(e => e.type === 'valvula').pop() || finales[0];
+            document.querySelector('#modal-red h3 span').innerHTML = '<i class="fa-solid fa-wave-square text-blue-600 mr-1.5"></i> Golpe de ariete (transitorio, método de las características)';
+            document.querySelector('#modal-red > div').style.width = 'min(1250px, 98vw)'; document.getElementById('modal-red').style.display = 'flex';
+            document.getElementById('red-content').innerHTML = `<div class="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs mb-2">
+                <label>Origen<select id="ga-o" class="w-full border rounded p-1">${fuentes.map(sel).join('')}</select></label>
+                <label>Final (válvula que cierra)<select id="ga-f" class="w-full border rounded p-1">${finales.map(e => sel(e).replace(`value="${ultimaV.id}"`, `value="${ultimaV.id}" selected`)).join('')}</select></label>
+                <label>Suceso<select id="ga-ev" class="w-full border rounded p-1" onchange="document.getElementById('ga-tc-l').style.display=this.value==='valvula'?'':'none';document.getElementById('ga-tr-l').style.display=this.value==='bomba'?'':'none'"><option value="valvula">Cierre de la válvula final</option><option value="bomba">Parada de la bomba (retención)</option></select></label>
+                <label id="ga-tc-l">Tiempo de cierre Tc (s) · ley<div class="flex gap-1"><input id="ga-tc" type="number" step="0.1" value="1" class="w-20 border rounded p-1"><select id="ga-m" class="border rounded p-1"><option value="1">lineal</option><option value="0.5">rápida al principio (bola, mariposa)</option><option value="2">lenta al principio (globo, compuerta)</option></select></div></label>
+                <label id="ga-tr-l" style="display:none">Tiempo de parada de la bomba Tr (s)<input id="ga-tr" type="number" step="0.1" value="2" class="w-full border rounded p-1"></label>
+                <label>Duración simulada (s, vacío = auto)<input id="ga-tm" type="number" step="1" class="w-full border rounded p-1"></label>
+                <div class="flex items-end"><button onclick="calcularAriete()" class="px-3 py-1.5 bg-blue-600 text-white rounded w-full"><i class="fa-solid fa-play mr-1"></i>Simular</button></div></div><div id="ga-out" class="text-xs text-slate-500">Se calcula primero el régimen permanente de la red (F2) y se toma su caudal y sus presiones en la ruta.</div>`;
+            document.getElementById('red-footer').innerHTML = `<div class="flex gap-2 w-full text-xs"><span class="text-slate-400 self-center flex-1">Celeridad por Korteweg (tubo anclado, c1 = 1 − ν²). Sin modelo de cavidad: si p mín &lt; pv hay separación de columna y la sobrepresión real puede ser mayor.</span><button onclick="cerrarModalRed()" class="px-3 py-1.5 border rounded">Cerrar</button></div>`;
+        }
+        function prepararAriete(o, f, cfgUI) {
+            const ruta = rutaEntre(o, f); if (!ruta) return { error: 'No hay camino entre el origen y el final.' };
+            const R = calcularVariante(elementosRed); if (R.error) return { error: 'El régimen permanente no calcula: ' + R.error };
+            const fl = fluidoActual(), rg = fl.rho * G, tubos = [];
+            ruta.forEach(({ el, entra }) => { if (el.type !== 'tuberia') return; const r = R.por[el.id] || {}, c = celeridad(el, fl), inv = entra === 'b';
+                const pa = inv ? r.pB : r.pA, pb = inv ? r.pA : r.pB, za = +(inv ? el.cotaB : el.cotaA) || 0, zb = +(inv ? el.cotaA : el.cotaB) || 0;
+                tubos.push({ t: el, L: Math.max(0.05, (+el.longitud || 0) / 1000), a: c.a, D: c.D, A: c.A, e: c.e, E: c.E, za, zb, H0a: (pa || 0) * 1e5 / rg + za, H0b: (pb || 0) * 1e5 / rg + zb, Q: Math.abs(r.Q || 0) / 3600 }); });
+            if (!tubos.length) return { error: 'La ruta no tiene tuberías.' };
+            const Q0 = Math.max(...tubos.map(p => p.Q)); if (!(Q0 > 1e-7)) return { error: 'No hay caudal por esa ruta en el régimen permanente.' };
+            const rf = R.por[f.id] || {}, Hdown = (f.type === 'valvula' ? (rf.pB != null ? rf.pB : 0) : 0) * 1e5 / rg + tubos[tubos.length - 1].zb;
+            const Ltot = tubos.reduce((s, p) => s + p.L, 0), aEq = Ltot / tubos.reduce((s, p) => s + p.L / p.a, 0);
+            const tMax = cfgUI.tMax > 0 ? cfgUI.tMax : Math.max(cfgUI.evento === 'bomba' ? cfgUI.Tr : cfgUI.Tc, 0) + 12 * Ltot / aEq;
+            return { ruta, R, fl, tubos, Q0, Hdown, cfg: Object.assign({ fl, tubos, Q0, Hdown, tMax, nMin: 4 }, cfgUI) };
+        }
+        function calcularAriete() {
+            const o = elementosRed.find(e => e.id === document.getElementById('ga-o').value), f = elementosRed.find(e => e.id === document.getElementById('ga-f').value);
+            const ui = { evento: document.getElementById('ga-ev').value, Tc: Math.max(0, +document.getElementById('ga-tc').value || 0), m: +document.getElementById('ga-m').value || 1, Tr: Math.max(0.01, +document.getElementById('ga-tr').value || 2), tMax: +document.getElementById('ga-tm').value || 0 };
+            const P = prepararAriete(o, f, ui), out = document.getElementById('ga-out'); if (P.error) { out.innerHTML = `<p class="text-rose-700">${esc(P.error)}</p>`; return; }
+            const S = simularAriete(P.cfg), T = tempDiseno(P.fl.T || 20), pv = P.fl.pv / 1e5 - 1.01325;
+            ARIETE = { P, S, ui };
+            const pmaxG = Math.max(...S.env.map(e => e.pmax)), pminG = Math.min(...S.env.map(e => e.pmin)), ePmax = S.env.find(e => e.pmax === pmaxG), ePmin = S.env.find(e => e.pmin === pminG);
+            const pmas = P.tubos.map(p => ({ p, pma: +((pmaTuberia(p.t, T) || {}).pma) || 0 })), excede = pmas.filter(x => x.pma > 0 && Math.max(...S.env.filter(e => e.i === P.tubos.indexOf(x.p)).map(e => e.pmax)) > x.pma);
+            const Vfin = P.Q0 / P.tubos[P.tubos.length - 1].A, michaud = ui.evento === 'valvula' && ui.Tc > S.tCrit ? 2 * S.Ltot * Vfin / ui.Tc * P.fl.rho / 1e5 : null;
+            const pmaMin = Math.min(...pmas.filter(x => x.pma > 0).map(x => x.pma)), p0max = Math.max(...S.env.map(e => e.p0)), dpAdm = pmaMin - p0max;
+            const TcMin = dpAdm > 0 ? 2 * S.Ltot * Vfin * P.fl.rho / (dpAdm * 1e5) : null;
+            out.innerHTML = `<div class="grid gap-3" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)"><div>
+                <p class="text-slate-700 mb-1">Ruta: ${esc(nombreRuta(P.ruta))}</p>
+                <table class="w-full text-[11px]"><tbody>
+                <tr><td class="text-slate-500">Longitud · celeridad media</td><td class="text-right">${fmt(S.Ltot, 1)} m · ${fmt(S.aEq, 0)} m/s</td></tr>
+                <tr><td class="text-slate-500">Tiempo crítico 2L/a</td><td class="text-right">${fmt(S.tCrit, 3)} s ${ui.evento === 'valvula' ? (ui.Tc <= S.tCrit ? '<b class="text-rose-700">· cierre rápido (Tc ≤ 2L/a)</b>' : '· cierre lento') : ''}</td></tr>
+                <tr><td class="text-slate-500">Caudal · velocidad inicial</td><td class="text-right">${fQ(P.Q0 * 3600, 2)} ${lQ()} · ${fmt(Vfin, 2)} m/s</td></tr>
+                <tr><td class="text-slate-500">Joukowsky Δp = ρ·a·ΔV (si el cierre fuese instantáneo)</td><td class="text-right">${fmt(S.joukowsky, 2)} bar</td></tr>
+                ${michaud != null ? `<tr><td class="text-slate-500">Michaud Δp = 2ρLV/Tc</td><td class="text-right">${fmt(michaud, 2)} bar</td></tr>` : ''}
+                <tr><td class="text-slate-500">p máx (MOC)</td><td class="text-right"><b>${fmt(pmaxG, 2)} bar</b> a ${fmt(ePmax.x, 1)} m (${esc(tagDe(P.tubos[ePmax.i].t))})</td></tr>
+                <tr><td class="text-slate-500">p mín (MOC)</td><td class="text-right"><b class="${pminG < pv ? 'text-rose-700' : ''}">${fmt(pminG, 2)} bar</b> a ${fmt(ePmin.x, 1)} m ${pminG < pv ? '· <b class="text-rose-700">por debajo de pv: separación de columna</b>' : ''}</td></tr>
+                <tr><td class="text-slate-500">PMA mínima de la ruta</td><td class="text-right">${pmaMin > 0 && isFinite(pmaMin) ? fmt(pmaMin, 2) + ' bar' : 'sin dato'}</td></tr>
+                ${TcMin ? `<tr><td class="text-slate-500">Tc mínimo para no pasar la PMA (Michaud)</td><td class="text-right">${fmt(Math.max(TcMin, S.tCrit), 2)} s</td></tr>` : ''}
+                <tr><td class="text-slate-500">Δt · nodos</td><td class="text-right">${fmt(S.dt * 1000, 2)} ms · ${P.tubos.reduce((s, p) => s + p.N + 1, 0)}</td></tr></tbody></table>
+                <p class="mt-2 ${excede.length || pminG < pv ? 'text-rose-700 font-bold' : 'text-emerald-700 font-bold'}">${excede.length ? 'NO CUMPLE: la sobrepresión supera la PMA en ' + excede.map(x => esc(tagDe(x.p.t))).join(', ') : pminG < pv ? 'ATENCIÓN: depresión hasta la presión de vapor' : 'CUMPLE: la envolvente queda dentro de la PMA y por encima de pv'}</p>
+                <p class="text-[10px] text-slate-500 mt-1">${excede.length || pminG < pv ? 'Medidas: alargar el cierre (actuador lento, desmultiplicador), volante de inercia o arranque/parada con variador, calderín o depósito antiariete cerca de la bomba, válvula de alivio o anticipadora, válvula de admisión de aire en los puntos altos, aumentar el diámetro o el schedule.' : ''}</p>
+                <table class="w-full text-[10px] mt-2"><thead><tr class="text-slate-500 text-left"><th>Tubo</th><th class="text-right">L (m)</th><th class="text-right">a (m/s)</th><th class="text-right">p máx</th><th class="text-right">p mín</th><th class="text-right">PMA</th></tr></thead><tbody>
+                ${P.tubos.map((p, i) => { const E = S.env.filter(e => e.i === i), mx = Math.max(...E.map(e => e.pmax)), mn = Math.min(...E.map(e => e.pmin)), pm = pmas[i].pma; return `<tr class="border-t"><td>${esc(tagDe(p.t))}</td><td class="text-right">${fmt(p.L, 2)}</td><td class="text-right">${fmt(p.a, 0)}</td><td class="text-right ${pm > 0 && mx > pm ? 'text-rose-700 font-bold' : ''}">${fmt(mx, 2)}</td><td class="text-right ${mn < pv ? 'text-rose-700' : ''}">${fmt(mn, 2)}</td><td class="text-right">${pm > 0 ? fmt(pm, 1) : '—'}</td></tr>`; }).join('')}</tbody></table></div>
+                <div>${svgGrafico('Envolvente de presión a lo largo de la ruta', 'x (m)', 'p (bar man.)', [{ n: 'p máx', c: '#dc2626', pts: S.env.map(e => [e.x, e.pmax]) }, { n: 'p mín', c: '#2563eb', pts: S.env.map(e => [e.x, e.pmin]) }, { n: 'permanente', c: '#64748b', pts: S.env.map(e => [e.x, e.p0]), d: '4 3' }], [pmaMin > 0 && isFinite(pmaMin) ? { y: pmaMin, n: 'PMA', c: '#b91c1c' } : null, { y: pv, n: 'pv', c: '#7c3aed' }].filter(Boolean))}
+                ${svgGrafico(ui.evento === 'valvula' ? 'Presión en la válvula y en el origen' : 'Presión en la bomba y en el final', 't (s)', 'p (bar man.)', [{ n: ui.evento === 'valvula' ? 'válvula' : 'final', c: '#dc2626', pts: S.serieV }, { n: 'origen', c: '#16a34a', pts: S.serieU }], [])}</div></div>`;
+        }
+        // gráfico de líneas SVG sencillo (series [{n, c, pts:[[x,y]], d}] y líneas horizontales [{y, n, c}])
+        function svgGrafico(titulo, ex, ey, series, horiz) {
+            const all = series.flatMap(s => s.pts), ys = all.map(p => p[1]).concat(horiz.map(h => h.y)); if (!all.length) return '';
+            const W = 540, H = 230, m = { l: 46, r: 10, t: 22, b: 30 }, x0 = Math.min(...all.map(p => p[0])), x1 = Math.max(...all.map(p => p[0])) || 1; let y0 = Math.min(...ys), y1 = Math.max(...ys); const pad = (y1 - y0) * 0.08 || 1; y0 -= pad; y1 += pad;
+            const X = x => m.l + (x - x0) / ((x1 - x0) || 1) * (W - m.l - m.r), Y = y => H - m.b - (y - y0) / ((y1 - y0) || 1) * (H - m.t - m.b), dig = Math.abs(y1 - y0) < 2 ? 2 : Math.abs(y1 - y0) < 20 ? 1 : 0;
+            let s = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;font:10px Arial" class="mb-2"><text x="${m.l}" y="13" font-weight="bold" fill="#334155">${esc(titulo)}</text>`;
+            for (let i = 0; i <= 5; i++) { const xv = x0 + (x1 - x0) * i / 5, yv = y0 + (y1 - y0) * i / 5; s += `<line x1="${X(xv)}" y1="${m.t}" x2="${X(xv)}" y2="${H - m.b}" stroke="#e2e8f0"/><text x="${X(xv)}" y="${H - m.b + 12}" text-anchor="middle" fill="#64748b">${fmt(xv, x1 - x0 < 5 ? 2 : 1)}</text><line x1="${m.l}" y1="${Y(yv)}" x2="${W - m.r}" y2="${Y(yv)}" stroke="#e2e8f0"/><text x="${m.l - 4}" y="${Y(yv) + 3}" text-anchor="end" fill="#64748b">${fmt(yv, dig)}</text>`; }
+            s += `<text x="${(W + m.l) / 2}" y="${H - 2}" text-anchor="middle" fill="#334155">${esc(ex)}</text><text transform="translate(10 ${(H - m.b + m.t) / 2}) rotate(-90)" text-anchor="middle" fill="#334155">${esc(ey)}</text>`;
+            horiz.forEach(h => { s += `<line x1="${m.l}" y1="${Y(h.y)}" x2="${W - m.r}" y2="${Y(h.y)}" stroke="${h.c}" stroke-dasharray="6 3"/><text x="${W - m.r - 2}" y="${Y(h.y) - 3}" text-anchor="end" fill="${h.c}">${esc(h.n)} ${fmt(h.y, 2)}</text>`; });
+            series.forEach((sr, k) => { s += `<polyline points="${sr.pts.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' ')}" fill="none" stroke="${sr.c}" stroke-width="1.6" ${sr.d ? `stroke-dasharray="${sr.d}"` : ''}/><text x="${m.l + 6 + k * 90}" y="${m.t + 10}" fill="${sr.c}">— ${esc(sr.n)}</text>`; });
+            return s + '</svg>';
+        }
+        // ==================================================================================
+        // v8.69 · FLUJO COMPRESIBLE (Cálculo › Gas, vapor y aire comprimido (flujo compresible)…). Integración por pasos
+        // a lo largo de la ruta origen → final: en cada paso Δp = (f·dx/D + K)·G²/(2ρm) + G²(1/ρ2 − 1/ρ1) con la densidad
+        // local ρ(p, T) (Crane TP-410 cap. 1). Gases ideales con Z = 1; vapor saturado o recalentado con tabla de saturación.
+        // Flujo crítico (bloqueado) cuando el paso no tiene solución o Mach ≥ 1. Carga de condensado y purgadores.
+        // ==================================================================================
+        const R_U = 8314.462, P_ATM = 1.01325e5;
+        const GASES = { 'Aire': [28.96, 1.40, 1.81e-5], 'Nitrógeno': [28.01, 1.40, 1.76e-5], 'Oxígeno': [32.00, 1.395, 2.04e-5], 'Gas natural (densidad rel. 0,6)': [17.38, 1.30, 1.10e-5], 'Metano': [16.04, 1.31, 1.10e-5],
+            'Propano (vapor)': [44.10, 1.13, 0.80e-5], 'Dióxido de carbono': [44.01, 1.29, 1.47e-5], 'Hidrógeno': [2.016, 1.41, 0.88e-5], 'Argón': [39.95, 1.67, 2.23e-5], 'Helio': [4.003, 1.66, 1.96e-5], 'Vapor de agua': [18.015, 1.30, 1.25e-5] };
+        // vapor saturado: [p bar abs, T sat °C, hfg kJ/kg, vg m³/kg]
+        const VAPOR_SAT = [[0.5, 81.3, 2305, 3.240], [1, 99.6, 2257, 1.694], [2, 120.2, 2201, 0.8857], [3, 133.5, 2163, 0.6058], [4, 143.6, 2133, 0.4624], [5, 151.8, 2108, 0.3748], [6, 158.8, 2086, 0.3156], [7, 165.0, 2066, 0.2728], [8, 170.4, 2048, 0.2403], [10, 179.9, 2014, 0.1944], [12, 188.0, 1984, 0.1632], [15, 198.3, 1946, 0.1317], [20, 212.4, 1890, 0.0996], [25, 224.0, 1840, 0.0799], [30, 233.9, 1795, 0.0667], [40, 250.4, 1714, 0.0498]];
+        function vaporSat(pBarA) { const T = VAPOR_SAT, lp = Math.log(Math.max(0.5, Math.min(40, pBarA))); let i = 0; while (i < T.length - 2 && lp > Math.log(T[i + 1][0])) i++;
+            const a = T[i], b = T[i + 1], x = (lp - Math.log(a[0])) / (Math.log(b[0]) - Math.log(a[0])); return { T: a[1] + (b[1] - a[1]) * x, hfg: a[2] + (b[2] - a[2]) * x, rho: 1 / Math.exp(Math.log(a[3]) + (Math.log(b[3]) - Math.log(a[3])) * x) }; }
+        // estado del gas a presión absoluta p (Pa) y temperatura T (°C; en vapor saturado se ignora)
+        function estadoGas(gas, p, T, saturado) {
+            const [M, k, mu0] = GASES[gas] || GASES['Aire'];
+            if (gas === 'Vapor de agua') { const s = vaporSat(p / 1e5), Ts = s.T; if (saturado || T <= Ts) return { rho: s.rho * (p / 1e5) / (p / 1e5), T: Ts, k: 1.135, mu: 1.2e-5 + 4e-8 * (Ts - 100), M, sat: s };
+                const Zs = p * M / (s.rho * R_U * (Ts + 273.15)), Z = Zs + (1 - Zs) * Math.min(1, (T - Ts) / 300); return { rho: p * M / (Z * R_U * (T + 273.15)), T, k, mu: 1.2e-5 + 4e-8 * (T - 100), M, sat: s, Z }; }
+            return { rho: p * M / (R_U * (T + 273.15)), T, k, mu: mu0 * Math.pow((T + 273.15) / 293.15, 0.7), M };
+        }
+        // un paso: p1 (Pa abs) → p2 con Kpaso = f·dx/D + K; null si no hay solución (flujo crítico)
+        function pasoCompresible(gas, p1, T, sat, Gm, Kp) {
+            const e1 = estadoGas(gas, p1, T, sat); let p2 = p1 - Kp * Gm * Gm / (2 * e1.rho); if (!(p2 > 0)) p2 = p1 * 0.5;
+            for (let it = 0; it < 60; it++) { const e2 = estadoGas(gas, p2, T, sat), rm = (e1.rho + e2.rho) / 2, dp = Kp * Gm * Gm / (2 * rm) + Gm * Gm * (1 / e2.rho - 1 / e1.rho), pn = p1 - dp;
+                if (!(pn > 1000)) return null; if (Math.abs(pn - p2) < 0.5) { p2 = pn; break; } p2 = 0.5 * p2 + 0.5 * pn; }
+            const e2 = estadoGas(gas, p2, T, sat), v = Gm / e2.rho, c = Math.sqrt(e2.k * p2 / e2.rho); if (v >= c) return null;
+            return { p2, e2, v, Ma: v / c };
+        }
+        // recorre una lista de tramos [{tipo:'tubo', L, D, rug, el} | {tipo:'K', K, D, el}] con caudal másico (kg/s)
+        function recorrerCompresible(gas, p1, T, sat, mdot, tramos) {
+            const filas = []; let p = p1;
+            for (const tr of tramos) { const A = Math.PI * tr.D * tr.D / 4, Gm = mdot / A, e0 = estadoGas(gas, p, T, sat), Re = Gm * tr.D / e0.mu, f = Re < 2300 ? 64 / Math.max(Re, 1) : colebrookWhite(Re, (tr.rug || 0.045) / 1000 / tr.D);
+                const n = tr.tipo === 'tubo' ? Math.max(4, Math.min(400, Math.ceil(tr.L / tr.D / 20))) : 4, Kp = tr.tipo === 'tubo' ? f * (tr.L / n) / tr.D : tr.K / n, pIn = p; let r = null, vmax = 0, Ma = 0;
+                for (let i = 0; i < n; i++) { r = pasoCompresible(gas, p, T, sat, Gm, Kp); if (!r) break; p = r.p2; vmax = Math.max(vmax, r.v); Ma = Math.max(Ma, r.Ma); }
+                if (!r) { filas.push({ tr, pIn, pOut: null, critico: true, f, Re, v: vmax, Ma: 1 }); return { filas, p2: null, critico: tr }; }
+                filas.push({ tr, pIn, pOut: p, dp: pIn - p, rho: r.e2.rho, v: vmax, Ma, f, Re, T: r.e2.T }); }
+            return { filas, p2: p, critico: null };
+        }
+        // presión de salida isoterma exacta (para la verificación): p1² − p2² = G²RT/M·(fL/D + 2 ln(p1/p2))
+        function isotermaExacta(M, T, p1, Gm, fLD) { const C = Gm * Gm * R_U * (T + 273.15) / M; let p2 = Math.sqrt(Math.max(1, p1 * p1 - C * fLD)); for (let i = 0; i < 100; i++) p2 = Math.sqrt(Math.max(1, p1 * p1 - C * (fLD + 2 * Math.log(p1 / p2)))); return p2; }
+        const V_REC_GAS = { 'Vapor de agua': [[0, 'saturado', 15, 30], [1, 'recalentado', 30, 50]], 'Aire': [[0, '', 6, 10]] };
+        function vRecomendada(gas, recal) { if (gas === 'Vapor de agua') return recal ? [30, 50] : [15, 30]; if (/Aire|Nitr|Ox/.test(gas)) return [6, 15]; if (/natural|Metano|Propano/.test(gas)) return [5, 20]; return [5, 20]; }
+        let GASC = null;
+        function abrirGas() {
+            cerrarMenus && cerrarMenus(); const cand = elementosRed.filter(e => !esAnotacion(e) && e.type !== 'tuberia');
+            if (!elementosRed.some(e => e.type === 'tuberia')) { aviso('No hay tuberías en la hoja.', 'error'); return; }
+            const opt = (sel) => cand.map(e => `<option value="${e.id}" ${sel && sel.id === e.id ? 'selected' : ''}>${esc(tagDe(e))} · ${esc(nombreTipo(e))}</option>`).join('');
+            const o0 = cand.find(e => e.type === 'bomba' || esDeposito(e)) || cand[0], f0 = cand.filter(e => esConsumoT(e) || e.type === 'valvula').pop() || cand[cand.length - 1];
+            document.querySelector('#modal-red h3 span').innerHTML = '<i class="fa-solid fa-wind text-blue-600 mr-1.5"></i> Gas, vapor y aire comprimido (flujo compresible)';
+            document.querySelector('#modal-red > div').style.width = 'min(1250px, 98vw)'; document.getElementById('modal-red').style.display = 'flex';
+            document.getElementById('red-content').innerHTML = `<div class="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs mb-2">
+                <label>Gas<select id="gc-g" class="w-full border rounded p-1" onchange="document.getElementById('gc-vap').style.display=this.value==='Vapor de agua'?'':'none'">${Object.keys(GASES).map(g => `<option>${g}</option>`).join('')}</select></label>
+                <label>Origen<select id="gc-o" class="w-full border rounded p-1">${opt(o0)}</select></label><label>Final<select id="gc-f" class="w-full border rounded p-1">${opt(f0)}</select></label>
+                <label>Caudal<div class="flex gap-1"><input id="gc-q" type="number" step="any" value="500" class="w-24 border rounded p-1"><select id="gc-u" class="border rounded p-1"><option value="kgh">kg/h</option><option value="nm3h">Nm³/h (0 °C, 1,013 bar)</option><option value="sm3h">Sm³/h (15 °C, 1,013 bar)</option></select></div></label>
+                <label>Presión en el origen (bar man.)<input id="gc-p" type="number" step="any" value="7" class="w-full border rounded p-1"></label>
+                <label>Temperatura (°C)<input id="gc-t" type="number" step="any" value="20" class="w-full border rounded p-1"></label>
+                <div id="gc-vap" style="display:none" class="text-[11px]"><label class="flex items-center gap-1 mt-4"><input id="gc-sat" type="checkbox" checked>Vapor saturado (T = T sat)</label><label>Arranque (min) <input id="gc-ta" type="number" value="15" class="w-14 border rounded p-0.5"></label></div>
+                <div class="flex items-end"><button onclick="calcularGas()" class="px-3 py-1.5 bg-blue-600 text-white rounded w-full"><i class="fa-solid fa-play mr-1"></i>Calcular</button></div></div><div id="gc-out" class="text-xs text-slate-500">Los tubos y accesorios de la ruta se toman del dibujo (diámetro interior, rugosidad, K de Crane de cada accesorio y válvula).</div>`;
+            document.getElementById('red-footer').innerHTML = `<div class="flex gap-2 w-full text-xs"><span class="text-slate-400 self-center flex-1">Gas ideal (Z = 1) salvo vapor (tabla de saturación). Temperatura constante a lo largo de la línea; el vapor saturado sigue a T sat(p).</span><button onclick="exportarGas()" class="px-3 py-1.5 border rounded"><i class="fa-solid fa-file-excel mr-1 text-emerald-600"></i>Excel</button><button onclick="cerrarModalRed()" class="px-3 py-1.5 border rounded">Cerrar</button></div>`;
+        }
+        function tramosRuta(ruta) {
+            const out = []; ruta.forEach(({ el }) => { if (el.type === 'tuberia') { const d = datosTuberia(el); out.push({ tipo: 'tubo', L: Math.max(0.01, (+el.longitud || 0) / 1000), D: d.Dint / 1000, rug: d.rug, el }); return; }
+                if (el.type === 'accesorio' || el.type === 'valvula') { const tv = tuboVecino(el), d = tv ? datosTuberia(tv) : null, Dmm = d ? d.Dint : dintReferencia(el.dn); let K = 0; try { const k = kElemento(el, Dmm); K = typeof k === 'number' ? k : (k && (k.K ?? k.k)) || 0; } catch (e) { } if (K > 0) out.push({ tipo: 'K', K, D: Dmm / 1000, el }); } });
+            return out;
+        }
+        function calcularGas() {
+            const v = id => document.getElementById(id), gas = v('gc-g').value, o = elementosRed.find(e => e.id === v('gc-o').value), f = elementosRed.find(e => e.id === v('gc-f').value), out = v('gc-out');
+            const ruta = rutaEntre(o, f); if (!ruta) { out.innerHTML = '<p class="text-rose-700">No hay camino entre el origen y el final.</p>'; return; }
+            const tramos = tramosRuta(ruta); if (!tramos.length) { out.innerHTML = '<p class="text-rose-700">La ruta no tiene tuberías.</p>'; return; }
+            const sat = gas === 'Vapor de agua' && v('gc-sat').checked, T = +v('gc-t').value || 20, p1 = (+v('gc-p').value || 0) * 1e5 + P_ATM, q = +v('gc-q').value || 0, u = v('gc-u').value, M = GASES[gas][0];
+            const mdot = (u === 'kgh' ? q : q * P_ATM * M / (R_U * (u === 'nm3h' ? 273.15 : 288.15))) / 3600;
+            const R = recorrerCompresible(gas, p1, T, sat, mdot, tramos), e1 = estadoGas(gas, p1, T, sat), recal = gas === 'Vapor de agua' && !sat && T > e1.T + 1, [v1, v2] = vRecomendada(gas, recal), bar = p => (p - P_ATM) / 1e5;
+            GASC = { gas, ruta, tramos, R, p1, T, sat, mdot };
+            const filas = R.filas.map(x => `<tr class="border-t"><td class="py-0.5">${esc(tagDe(x.tr.el))}</td><td class="text-right">${x.tr.tipo === 'tubo' ? fmt(x.tr.L, 2) + ' m' : 'K ' + fmt(x.tr.K, 3)}</td><td class="text-right">${fmt(x.tr.D * 1000, 1)}</td><td class="text-right">${fmt(bar(x.pIn), 3)}</td><td class="text-right">${x.pOut == null ? '<b class="text-rose-700">crítico</b>' : fmt(bar(x.pOut), 3)}</td><td class="text-right">${x.dp != null ? fmt(x.dp / 1e5, 4) : ''}</td><td class="text-right">${x.rho ? fmt(x.rho, 3) : ''}</td><td class="text-right ${x.v > v2 ? 'text-rose-700 font-bold' : x.v > v1 ? 'text-amber-600' : ''}">${fmt(x.v, 1)}</td><td class="text-right ${x.Ma > 0.3 ? 'text-amber-600' : ''}">${fmt(x.Ma, 3)}</td></tr>`).join('');
+            const dpT = R.p2 != null ? (p1 - R.p2) / 1e5 : null, pctDp = dpT != null ? dpT / ((p1 - P_ATM) / 1e5 || 1) * 100 : null, vmax = Math.max(...R.filas.map(x => x.v || 0));
+            let cond = '';
+            if (gas === 'Vapor de agua') { const Ts = e1.T, hfg = (e1.sat || vaporSat(p1 / 1e5)).hfg * 1000, tubos = tramos.filter(t => t.tipo === 'tubo'); let Wrun = 0, mArr = 0, Ltot = 0;
+                tubos.forEach(t => { const d = datosTuberia(t.el), Do = d.od / 1000, dT = Ts - 20, ais = +t.el.aislamiento || 0, lam = +t.el.lambdaAisl || 0.040;
+                    const qpm = ais > 0 ? 2 * Math.PI * lam * dT / Math.log((Do / 2 + ais / 1000) / (Do / 2)) : 12 * Math.PI * Do * dT; Wrun += qpm * t.L; Ltot += t.L;
+                    const kgm = 7850 * Math.PI / 4 * (Do * Do - (d.Dint / 1000) ** 2); mArr += kgm * t.L * 0.49e3 * dT; });
+                const ta = Math.max(1, +v('gc-ta').value || 15) * 60, run = Wrun / hfg * 3600, arr = mArr / hfg / ta * 3600, nPurg = Math.max(1, Math.ceil(Ltot / 40));
+                cond = `<div class="mt-2 p-2 border rounded bg-slate-50"><b>Condensado y purgadores</b> (T sat ${fmt(Ts, 1)} °C, h<sub>fg</sub> ${fmt(hfg / 1000, 0)} kJ/kg)<br>
+                    Carga en servicio (pérdidas térmicas ${fmt(Wrun / 1000, 2)} kW): <b>${fmt(run, 1)} kg/h</b> · carga de arranque en ${fmt(ta / 60, 0)} min (calentar el acero de 20 °C a T sat): <b>${fmt(arr, 1)} kg/h</b><br>
+                    Puntos de purga: al menos <b>${nPurg}</b> (uno cada 30–50 m en tramos horizontales, en los puntos bajos, antes de subidas y de válvulas de control y al final de la línea), con pozo de goteo del diámetro de la línea hasta DN 100 y la mitad por encima.<br>
+                    Capacidad de cada purgador: ≥ ${fmt(Math.max(run * 2, arr) / nPurg, 1)} kg/h (2 × carga en servicio o carga de arranque, repartida) a Δp ${fmt(Math.max(0.1, (p1 - P_ATM) / 1e5 - 0.5), 1)} bar. Sin aislar se toma 12 W/m²·K en la superficie; aislado, el λ y el espesor de cada tubo.</div>`; }
+            out.innerHTML = `<p class="text-slate-700 mb-1">Ruta: ${esc(nombreRuta(ruta))}</p>
+                <p class="mb-2">Caudal másico <b>${fmt(mdot * 3600, 1)} kg/h</b> · ρ inicial ${fmt(e1.rho, 3)} kg/m³ · ${R.critico ? `<b class="text-rose-700">FLUJO CRÍTICO (bloqueado) en ${esc(tagDe(R.critico.el))}: la línea no puede pasar ese caudal con esa presión</b>` : `p final <b>${fmt(bar(R.p2), 3)} bar man.</b> · Δp ${fmt(dpT, 3)} bar (${fmt(pctDp, 1)} % de la presión inicial) · v máx ${fmt(vmax, 1)} m/s`}</p>
+                <p class="mb-2 ${R.critico || vmax > v2 ? 'text-rose-700 font-bold' : pctDp > 10 || vmax > v1 ? 'text-amber-600 font-bold' : 'text-emerald-700 font-bold'}">${R.critico ? 'NO CUMPLE' : vmax > v2 ? `NO CUMPLE: velocidad > ${v2} m/s (ruido, erosión)` : pctDp > 10 ? 'REVISAR: pérdida > 10 % de la presión (criterio habitual en aire comprimido y vapor)' : vmax > v1 ? `REVISAR: velocidad entre ${v1} y ${v2} m/s` : 'CUMPLE: velocidad y pérdida dentro de lo recomendado'} <span class="font-normal text-slate-500">(velocidad recomendada ${v1}–${v2} m/s${gas === 'Vapor de agua' ? (recal ? ', recalentado' : ', saturado') : ''})</span></p>
+                <div class="max-h-[46vh] overflow-auto"><table class="w-full text-[11px]"><thead class="sticky top-0 bg-white"><tr class="text-slate-500"><th class="text-left">Elemento</th><th class="text-right">L / K</th><th class="text-right">Di (mm)</th><th class="text-right">p ent. (bar)</th><th class="text-right">p sal. (bar)</th><th class="text-right">Δp (bar)</th><th class="text-right">ρ (kg/m³)</th><th class="text-right">v (m/s)</th><th class="text-right">Mach</th></tr></thead><tbody>${filas}</tbody></table></div>${cond}`;
+        }
+        async function exportarGas() {
+            if (!GASC) { aviso('Calcula primero.', 'error'); return; } if (!puedeGuardar('exportar el cálculo')) return; let X; try { X = await cargarXLSX(); } catch (e) { aviso(e.message, 'error'); return; }
+            const A = [['Gas', GASC.gas, 'Caudal (kg/h)', +(GASC.mdot * 3600).toFixed(2), 'p origen (bar man.)', +((GASC.p1 - P_ATM) / 1e5).toFixed(3)], [], ['Elemento', 'L (m) / K', 'Di (mm)', 'p entrada (bar man.)', 'p salida (bar man.)', 'Δp (bar)', 'ρ (kg/m³)', 'v (m/s)', 'Mach']];
+            GASC.R.filas.forEach(x => A.push([tagDe(x.tr.el), x.tr.tipo === 'tubo' ? x.tr.L : x.tr.K, +(x.tr.D * 1000).toFixed(1), +((x.pIn - P_ATM) / 1e5).toFixed(4), x.pOut == null ? 'crítico' : +((x.pOut - P_ATM) / 1e5).toFixed(4), x.dp != null ? +(x.dp / 1e5).toFixed(5) : '', x.rho ? +x.rho.toFixed(4) : '', +(x.v || 0).toFixed(2), +(x.Ma || 0).toFixed(4)]));
+            const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(A), 'Compresible'); X.writeFile(wb, `${proyecto.numero || 'PIPING'}_COMPRESIBLE.xlsx`);
+        }
+        // ==================================================================================
+        // v8.69 · BATERÍA DE PRUEBAS (Herramientas › Batería de pruebas (regresión)…). Comprueba, sin tocar el proyecto abierto:
+        // los 50 casos de Crane TP-410M; el golpe de ariete frente a Joukowsky y Michaud; el flujo compresible frente a la
+        // solución isoterma exacta; el vapor; curvas, bridas, lista de materiales, IFC/STEP; y el proyecto de ejemplo
+        // (régimen permanente, casos, spools) frente a los valores de referencia guardados en esta versión.
+        // ==================================================================================
+        const REF_EJEMPLO = { Q: 10.4599, lc: 0.21212, fallos: 1, spools: 2, sold: 8, tubo: 1.5 };   // valores de la 8.69
+        async function ejecutarBateria() {
+            const R = [], add = (grupo, caso, esperado, obtenido, tol, nota) => { const dev = typeof esperado === 'number' ? Math.abs(obtenido - esperado) / Math.max(Math.abs(esperado), 1e-12) : null;
+                R.push({ grupo, caso, esperado, obtenido, tol, nota: nota || '', ok: typeof esperado === 'number' ? isFinite(obtenido) && dev <= tol + 1e-12 : esperado === obtenido }); };
+            const seguro = (grupo, fn) => { try { fn(); } catch (e) { R.push({ grupo, caso: 'error de ejecución', esperado: 'sin error', obtenido: e.message, ok: false, nota: '' }); } };
+            seguro('Crane TP-410M', () => { const C = verificarCrane(); const ok = C.filter(c => c.ok).length; add('Crane TP-410M', `${C.length} casos del capítulo 7 y apéndice A`, C.length, ok, 0, ok < C.length ? 'fallan: ' + C.filter(c => !c.ok).map(c => c.ej + ' ' + c.que).join('; ') : ''); });
+            seguro('Golpe de ariete', () => {
+                const mk = (Tc, m) => { const D = 0.1, A = Math.PI * D * D / 4, a = 1000, Q0 = 1.5 * A; return simularAriete({ evento: 'valvula', Tc, m, fl: { rho: 1000 }, Q0, Hdown: 0, tMax: Math.max(Tc, 0) + 12, nMin: 20, tubos: [{ L: 1000, a, D, A, za: 0, zb: 0, H0a: 50.0001, H0b: 50, t: {} }] }); };
+                const S0 = mk(0, 1), dp0 = Math.max(...S0.env.map(e => e.pmax - e.p0)); add('Golpe de ariete', 'Cierre instantáneo: Δp = ρ·a·V (1000 m/s, 1,5 m/s → 15 bar)', 15, dp0, 0.01, 'Joukowsky');
+                const S1 = mk(20, 1), dp1 = S1.env[S1.env.length - 1].pmax - S1.env[S1.env.length - 1].p0, k = (1000 * 1.5 / (G * 50 * 20)) ** 2, dHr = 50 * (k / 2 + Math.sqrt(k + k * k / 4));
+                add('Golpe de ariete', 'Cierre lento lineal Tc = 20 s ≫ 2L/a frente a la columna rígida (Allievi) (bar)', dHr * 1000 * G / 1e5, dp1, 0.03, 'ΔH/H0 = k/2 + √(k + k²/4), k = (LV/gH0Tc)²; Michaud (cota superior) daría 1,5 bar');
+                add('Golpe de ariete', 'Tiempo crítico 2L/a', 2, S0.tCrit, 1e-9);
+                const c = celeridad({ material: 'Acero al carbono', dn: 'DN 100', serie: '40' }, { rho: 1000, nombre: 'Agua' }); add('Golpe de ariete', 'Celeridad agua en acero DN 100 Sch 40 (m/s)', 1374.6, c.a, 0.002, 'Korteweg: K 2,2 GPa, E 207 GPa, D 102,3, e 6,02, c1 = 1 − ν²');
+            });
+            seguro('Flujo compresible', () => {
+                const D = 0.0525, L = 100, Gm = 0.25 / (Math.PI * D * D / 4), p1 = 8e5, T = 20, e = estadoGas('Aire', p1, T), Re = Gm * D / e.mu, f = colebrookWhite(Re, 0.045 / 1000 / D);
+                const r = recorrerCompresible('Aire', p1, T, false, 0.25, [{ tipo: 'tubo', L, D, rug: 0.045, el: {} }]), px = isotermaExacta(28.96, T, p1, Gm, f * L / D);
+                add('Flujo compresible', 'Aire 0,25 kg/s, DN 50, 100 m, 8 bar abs: p salida frente a la isoterma exacta (bar abs)', px / 1e5, r.p2 / 1e5, 0.002);
+                const rc = recorrerCompresible('Aire', 2e5, 20, false, 1.5, [{ tipo: 'tubo', L: 50, D: 0.0266, rug: 0.045, el: {} }]); add('Flujo compresible', 'Caudal imposible por DN 20 → flujo crítico detectado', true, !!rc.critico);
+                add('Vapor', 'T sat a 10 bar abs (°C)', 179.9, vaporSat(10).T, 0.003); add('Vapor', 'h fg a 10 bar abs (kJ/kg)', 2014, vaporSat(10).hfg, 0.003); add('Vapor', 'ρ vapor saturado a 10 bar abs (kg/m³)', 5.144, vaporSat(10).rho, 0.01);
+                add('Flujo compresible', 'Densidad del aire a 1,013 bar y 0 °C (kg/m³)', 1.293, estadoGas('Aire', P_ATM, 0).rho, 0.003);
+            });
+            seguro('Curvado y bridas', () => {
+                const cu = { subtype: 'curva', anguloCurva: 90, radioCurvaMm: 300, dn: 'DN 100' }; add('Curvado y bridas', 'Tangente de curva 90° R 300 (mm)', 300, tangenteCurva(cu), 1e-6); add('Curvado y bridas', 'Arco de curva 90° R 300 (mm)', 471.24, arcoCurvaMm(cu), 1e-4);
+                const b1 = bridaReal({ dn: 'DN 50', pn: '150#' }); add('Curvado y bridas', 'Brida B16.5 Cl.150 2": O (mm)', 150, b1.O, 0); add('Curvado y bridas', 'Brida B16.5 Cl.150 2": nº pernos', 4, b1.n, 0);
+                const b2 = bridaReal({ dn: 'DN 100', pn: 'PN 16' }); add('Curvado y bridas', 'Brida EN 1092-1 PN16 DN100: D (mm)', 220, b2.O, 0); add('Curvado y bridas', 'Brida EN 1092-1 PN16 DN100: K (mm)', 180, b2.W, 0);
+            });
+            seguro('Exportación', () => { const pz = [{ el: null, id: 'x', pts: [[0, 0, 0], [100, 0, 0], [0, 100, 0], [0, 0, 100]], tri: [[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]], color: [1, 0, 0] }];
+                const ifc = textoIFC(pz), stp = textoSTEP(pz); add('Exportación', 'IFC4 con IFCTRIANGULATEDFACESET', true, /FILE_SCHEMA\(\('IFC4'\)\)/.test(ifc) && /IFCTRIANGULATEDFACESET/.test(ifc));
+                add('Exportación', 'STEP AP214 con FACETED_BREP de 4 caras', 4, (stp.match(/FACE_SURFACE\(/g) || []).length, 0); add('Exportación', 'STL binario: 84 + 50·n bytes', 284, binarioSTL(pz).byteLength, 0); });
+            // proyecto de ejemplo
+            try {
+                if (!window.PIPING_EJEMPLO) await new Promise((ok, mal) => { const sc = document.createElement('script'); sc.src = 'datos/ejemplo.js?v=' + VERSION_WEB; sc.onload = ok; sc.onerror = mal; document.head.appendChild(sc); });
+                const X = window.PIPING_EJEMPLO, selF = document.getElementById('selector-fluido'), selT = document.getElementById('temp-fluido'), f0 = selF.value, t0 = selT.value, cc0 = condicionesContorno, huella0 = huellaRed(), bakE = elementosRed.slice();
+                try {
+                    selF.value = X.fluido; selT.value = X.temperatura; condicionesContorno = JSON.parse(JSON.stringify(X.condicionesContorno || {}));
+                    const els = X.elementos, r = calcularVariante(els), b = els.find(e => e.type === 'bomba');
+                    add('Proyecto de ejemplo', 'Calcula sin error', true, !r.error, 0, r.error || '');
+                    if (!r.error) { add('Proyecto de ejemplo', `Caudal de ${tagDe(b)} (m³/h)`, REF_EJEMPLO.Q, r.por[b.id].Q, 0.002); add('Proyecto de ejemplo', 'Pérdida de la ruta crítica (m)', REF_EJEMPLO.lc, r.lc, 0.005); add('Proyecto de ejemplo', 'Elementos que no cumplen', REF_EJEMPLO.fallos, r.fallos.length, 0); }
+                    // spools del ejemplo (con la red cambiada temporalmente)
+                    elementosRed.length = 0; JSON.parse(JSON.stringify(els)).forEach(e => { try { normalizarElemento(e); } catch (x) { } elementosRed.push(e); });
+                    const sp = spoolsRed(); add('Proyecto de ejemplo', 'Spools', REF_EJEMPLO.spools, sp.length, 0); add('Proyecto de ejemplo', 'Soldaduras de taller', REF_EJEMPLO.sold, sp.reduce((s, x) => s + x.sold.length, 0), 0);
+                    add('Proyecto de ejemplo', 'Tubo en la lista de materiales (m)', REF_EJEMPLO.tubo, filasListadoPlano().filter(f => f.ud === 'm').reduce((s, f) => s + f.n, 0), 1e-6);
+                } finally { elementosRed.length = 0; bakE.forEach(e => elementosRed.push(e)); selF.value = f0; selT.value = t0; condicionesContorno = cc0; }
+                add('Integridad', 'El proyecto abierto queda igual después de la batería', huella0, huellaRed(), 0);
+            } catch (e) { R.push({ grupo: 'Proyecto de ejemplo', caso: 'error de ejecución', esperado: 'sin error', obtenido: e.message, ok: false, nota: '' }); }
+            return R;
+        }
+        async function abrirBateria() {
+            cerrarMenus && cerrarMenus(); document.querySelector('#modal-red h3 span').innerHTML = '<i class="fa-solid fa-vial-circle-check text-blue-600 mr-1.5"></i> Batería de pruebas (regresión)';
+            document.querySelector('#modal-red > div').style.width = 'min(1100px, 96vw)'; document.getElementById('modal-red').style.display = 'flex';
+            document.getElementById('red-content').innerHTML = '<p class="text-xs text-slate-500">Ejecutando…</p>'; document.getElementById('red-footer').innerHTML = '';
+            await new Promise(r => setTimeout(r, 30)); const t0 = performance.now(), R = await ejecutarBateria(), ms = performance.now() - t0, ok = R.filter(r => r.ok).length, v = x => typeof x === 'number' ? fmt(x, Math.abs(x) < 10 ? 4 : 2) : esc(String(x));
+            const grupos = [...new Set(R.map(r => r.grupo))];
+            document.getElementById('red-content').innerHTML = `<p class="mb-2 text-sm font-bold ${ok === R.length ? 'text-emerald-700' : 'text-rose-700'}">${ok === R.length ? '✔' : '✘'} ${ok} de ${R.length} pruebas correctas · PIPING ${VERSION_WEB} · ${fmt(ms / 1000, 1)} s</p>
+                <div class="max-h-[62vh] overflow-auto"><table class="w-full text-[11px]"><thead class="sticky top-0 bg-white"><tr class="text-left text-slate-500"><th></th><th>Prueba</th><th class="text-right">Esperado</th><th class="text-right">Obtenido</th><th class="text-right">Tol.</th><th>Nota</th></tr></thead><tbody>
+                ${grupos.map(g => `<tr><td colspan="6" class="pt-2 font-bold text-slate-700">${esc(g)}</td></tr>` + R.filter(r => r.grupo === g).map(r => `<tr class="border-t ${r.ok ? '' : 'bg-rose-50'}"><td class="${r.ok ? 'text-emerald-600' : 'text-rose-600'} font-bold">${r.ok ? '✔' : '✘'}</td><td>${esc(r.caso)}</td><td class="text-right">${v(r.esperado)}</td><td class="text-right">${v(r.obtenido)}</td><td class="text-right">${typeof r.tol === 'number' ? fmt(r.tol * 100, r.tol < 0.01 ? 2 : 0) + ' %' : ''}</td><td class="text-slate-500">${esc(r.nota)}</td></tr>`).join('')).join('')}</tbody></table></div>`;
+            document.getElementById('red-footer').innerHTML = `<div class="flex gap-2 w-full text-xs"><span class="text-slate-400 self-center flex-1">Ejecútala antes de publicar una versión. No modifica el proyecto abierto.</span><button onclick="abrirBateria()" class="px-3 py-1.5 border rounded"><i class="fa-solid fa-rotate mr-1"></i>Repetir</button><button onclick="cerrarModalRed()" class="px-3 py-1.5 bg-blue-600 text-white rounded">Cerrar</button></div>`;
+            window.__bateria = { ok, total: R.length, R };
         }
         function partirTuberia(t, L1, L2, comp) {
             guardarEstado(); invalidarResultados();
